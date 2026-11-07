@@ -15,8 +15,8 @@ rem set PORT=8080
 rem set TITLE=Mein Let's Play
 rem set SCREENSHOT=off
 rem Fuer Tailscale Funnel / Tunnel (siehe docs\tailscale.md):
-rem set HOST=127.0.0.1
-rem set TRUST_PROXY=1
+set HOST=127.0.0.1
+set TRUST_PROXY=1
 
 echo Starte Spectator-Dashboard auf http://localhost:8080/
 echo Zum Beenden dieses Fenster schliessen oder Strg+C druecken.
