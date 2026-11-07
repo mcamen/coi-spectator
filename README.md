@@ -41,6 +41,7 @@ Dann `http://localhost:8080/`. Das Spiel muss laufen, die Web-API ist per Standa
   weitergereicht; alle Parameter werden validiert und neu zusammengesetzt.
 - Das Spiel-API selbst (Port 3073) **niemals** ins Internet freigeben. Nur Port 8080 dieses Servers veröffentlichen,
   z. B. per Cloudflare Tunnel (`cloudflared tunnel --url http://localhost:8080`, dazu `TRUST_PROXY=1`) oder Router-Portfreigabe.
+- Schritt-für-Schritt-Anleitung für Tailscale Funnel: [docs/tailscale.md](docs/tailscale.md).
 - Das Live-Bild zeigt, was die Spielkamera zeigt. Wer das nicht möchte: `SCREENSHOT=off`.
 - Die Rate-Limits und Verbindungslimit schützen vor Überlastung, ersetzen aber keinen DDoS-Schutz.
 
