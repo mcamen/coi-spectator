@@ -1,0 +1,1040 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Captain of Industry - demo dashboard</title>
+<style>
+	body { font-family: sans-serif; margin: 2em; background: #222; color: #ddd; max-width: 75em; }
+	h2 { margin-top: 2em; padding-bottom: 0.2em; border-bottom: 1px solid #444; }
+	h3 { margin: 1em 0 0.4em 0; font-size: 1em; }
+	td, th { padding: 0.2em 1.5em 0.2em 0; text-align: left; }
+	.values td + td { font-weight: bold; }
+	button { margin: 1em 0.3em 1em 0; padding: 0.4em 1em; }
+	pre { color: #9c9; }
+	a { color: #8bf; margin-right: 1.5em; }
+	label { margin-right: 1.5em; }
+	canvas { display: block; width: 100%; }
+	.note { color: #999; }
+	.exchange { margin-top: 0.8em; }
+	.exchange .request { color: #aaa; }
+	.exchange .status { color: #aaa; font-size: 0.9em; }
+	.exchange pre { margin: 0.3em 0 0 0; padding: 0.6em; background: #1a1a1a; max-height: 25em; overflow: auto; }
+	.icon { width: 24px; height: 24px; margin-right: 0.4em; vertical-align: middle; }
+	.catalog { display: grid; grid-template-columns: repeat(auto-fill, minmax(13em, 1fr)); gap: 0.3em 1em;
+		max-height: 20em; overflow-y: auto; }
+	.catalog .locked { opacity: 0.4; }
+	.pinned .number { text-align: right; }
+	.storage .bar { width: 10em; height: 0.35em; margin-top: 0.15em; background: #444; }
+	.storage .fill { height: 100%; background: #ec6; }
+	.switch button { margin: 0 0.2em 0 0; padding: 0.3em 0.8em; }
+	.switch button.selected { background: #8bf; }
+	#historyChart { height: 320px; }
+	#producedChart, #consumedChart { height: 0; }
+	.legend { margin-top: 0.4em; }
+	.legendItem { margin-right: 1.5em; }
+	.swatch { display: inline-block; width: 0.8em; height: 0.8em; margin-right: 0.4em; }
+	.columns { display: grid; grid-template-columns: 1fr 1fr; gap: 2em; }
+	code { color: #9c9; }
+	.routes td { vertical-align: top; padding-bottom: 0.7em; }
+	.routes .route, .routes .param { font-family: monospace; }
+	.routes .route { white-space: nowrap; }
+	.routes .param + .note { margin-bottom: 0.3em; }
+</style>
+</head>
+<body>
+<h1>Demo dashboard</h1>
+<p class="note">
+	This page shows how to use the web API of the game. Each section shows its requests, the responses (shortened
+	when long) and a simple view of them. View the source of the page to see how it is done.
+</p>
+
+<p>
+	<button onclick="window.open('/screenshot')">Screenshot</button>
+	<a href="#routes">All routes</a>
+	<a href="/commands" target="_blank">All commands</a>
+</p>
+
+<h2>Speed</h2>
+<p class="note">
+	The buttons send input commands to /command. It answers once the game processed the command, and the answer
+	tells whether the command succeeded.
+</p>
+<button onclick="run(() => sendCommand('SetSimPauseStateCmd', { isPaused: true }))">Pause</button>
+<button onclick="run(() => sendCommand('SetSimPauseStateCmd', { isPaused: false }))">Resume</button>
+<button onclick="run(() => sendCommand('GameSpeedChangeCmd', { newSpeedMultiplier: 1 }))">1x</button>
+<button onclick="run(() => sendCommand('GameSpeedChangeCmd', { newSpeedMultiplier: 2 }))">2x</button>
+<button onclick="run(() => sendCommand('GameSpeedChangeCmd', { newSpeedMultiplier: 3 }))">3x</button>
+<div id="commandExchange" class="exchange"></div>
+
+<h2>Other origins</h2>
+<p>Requests from web pages of other origins: <b id="otherOriginsPolicy">unknown</b></p>
+<p class="note">
+	Pages served by the game, like this one, can always use the API. To let other web pages read from it too, for
+	example a dashboard hosted elsewhere, run these console commands:
+</p>
+<pre>web_api_stop
+web_api_start <span class="portArgument"></span>allowOtherOrigins:true</pre>
+<p class="note">
+	Use <code>allowOtherOriginsPost:true</code> instead to also let them send commands that change the game. Any web
+	page you have open gets the same access, so turn it on only while you need it.
+</p>
+<div id="serverInfoExchange" class="exchange"></div>
+
+<div id="v1">
+	<h2>Game info</h2>
+	<p class="note">
+		Polled every few seconds. Its date tells the other sections when to fetch again, and a new sessionId drops
+		everything they kept.
+	</p>
+	<table class="values">
+		<tr><td>Date</td><td id="gameInfoDate"></td></tr>
+		<tr><td>Tick</td><td id="gameInfoTick"></td></tr>
+		<tr><td>Speed</td><td id="gameInfoSpeed"></td></tr>
+		<tr><td>Game id</td><td id="gameInfoGameId"></td></tr>
+		<tr><td>Session id</td><td id="gameInfoSessionId"></td></tr>
+	</table>
+	<div id="gameInfoExchange" class="exchange"></div>
+
+	<h2>Catalog</h2>
+	<p class="note">
+		Names, kinds and icons of products. Fetched for every session and again every month, since products get
+		unlocked during the game.
+	</p>
+	<p><label><input type="checkbox" id="includeLocked"> Include locked products</label></p>
+	<div id="catalog" class="catalog"></div>
+	<div id="iconRequest" class="exchange"></div>
+	<div id="catalogExchange" class="exchange"></div>
+
+	<h2>Pinned products</h2>
+	<p class="note">
+		Names and order come from the catalog of pinned products, numbers from stats. Both are sent when the tick
+		changed, since the player can pin, unpin and reorder products at any time.
+	</p>
+	<table class="pinned">
+		<thead>
+			<tr>
+				<th></th>
+				<th>Product</th>
+				<th class="number">Quantity</th>
+				<th>Stored / capacity</th>
+				<th class="number">Produced last month</th>
+				<th class="number">Consumed last month</th>
+			</tr>
+		</thead>
+		<tbody id="pinnedRows"></tbody>
+	</table>
+	<div id="pinnedCatalogExchange" class="exchange"></div>
+	<div id="pinnedStatsExchange" class="exchange"></div>
+
+	<h2>History</h2>
+	<p>
+		<label>Product <select id="product"></select></label>
+		<span id="resolutions" class="switch">
+			<button data-resolution="day">Days</button>
+			<button data-resolution="month">Months</button>
+			<button data-resolution="year">Years</button>
+			<button data-resolution="quarterCentury">Quarter centuries</button>
+		</span>
+	</p>
+	<canvas id="historyChart"></canvas>
+	<div id="historyLegend" class="legend"></div>
+	<div id="historyExchange" class="exchange"></div>
+
+	<h2>Sources</h2>
+	<p>
+		Where the product chosen above comes from and goes to.
+		<label>Period
+			<select id="period">
+				<option value="thisMonth">This month</option>
+				<option value="lastMonth" selected>Last month</option>
+				<option value="thisYear">This year</option>
+				<option value="lastYear">Last year</option>
+				<option value="lifetime">Lifetime</option>
+			</select>
+		</label>
+	</p>
+	<div class="columns">
+		<div><h3 id="producedTitle"></h3><canvas id="producedChart"></canvas></div>
+		<div><h3 id="consumedTitle"></h3><canvas id="consumedChart"></canvas></div>
+	</div>
+	<p class="note">
+		The rows can add up to more or less than the total. Some amounts are recorded without a source, and some rows
+		count amounts that are not part of the total.
+	</p>
+	<div id="sourcesExchange" class="exchange"></div>
+
+	<h2>Errors</h2>
+	<p class="note">
+		Errors under /api/ are JSON with a fixed code. Errors that happen before the server reads the path are plain
+		text, so check the Content-Type before parsing.
+	</p>
+	<div id="errors"></div>
+</div>
+
+<h2 id="routes">All routes</h2>
+<p class="note">
+	Every route the game serves right now, also the ones added by mods. Parameters come from the query string unless
+	they are marked as part of the path.
+</p>
+<div id="routesExchange" class="exchange"></div>
+<table class="routes">
+	<thead><tr><th>Route</th><th>Parameters</th><th>Description</th></tr></thead>
+	<tbody id="routeRows"></tbody>
+</table>
+
+<script>
+	async function sendCommand(type, args) {
+		const result = await sendJson('POST', '/command', JSON.stringify({ type: type, args: args }));
+		showExchange(byId('commandExchange'), result);
+
+		// Shows the new speed right away, without waiting for the next poll.
+		const info = await getJson(API + '/game-info');
+		if (info.status === 200) {
+			showExchange(byId('gameInfoExchange'), info);
+			showGameInfo(info.json);
+		}
+	}
+
+	// The helpers below are shared by all sections. Except for the speed buttons and the list of routes, the
+	// sections use the v1 API.
+
+	const API = '/api/v1';
+	const POLL_MS = 2000;
+	const MAX_RAW_LINES = 30;
+	const MAX_RAW_LINE_LENGTH = 160;
+	const MAX_BARS = 12;
+	const BAR_ROW_HEIGHT = 22;
+
+	// Game dates are not calendar dates. A month has 30 days and a year 12 months.
+	const DAYS_PER_MONTH = 30;
+	const MONTHS_PER_YEAR = 12;
+	const YEARS_PER_QUARTER_CENTURY = 25;
+
+	// Indexes of the values of a flow series in stats.
+	const FLOW = { thisMonth: 0, lastMonth: 1, thisYear: 2, lastYear: 3, lifetime: 4 };
+
+	// Flows are recorded per month, so days show the two levels that have history.
+	const HISTORY_PARAMETERS = {
+		day: 'series=quantity,stored&count=30',
+		month: 'series=produced,consumed,quantity&count=24',
+		year: 'series=produced,consumed,quantity&count=20',
+		quarterCentury: 'series=produced,consumed,quantity&count=8',
+	};
+
+	// WebApiServer.DEFAULT_PORT.
+	const DEFAULT_PORT = 3073;
+	const OTHER_ORIGINS_TEXTS = {
+		none: 'not allowed (none)',
+		get: 'GET allowed (get)',
+		getAndPost: 'GET and POST allowed (getAndPost)',
+	};
+
+	const SERIES_COLORS ={ produced: '#6c6', consumed: '#e77', quantity: '#8bf', stored: '#ec6' };
+	const ROW_NAMES = {
+		import: 'Import',
+		fuel: 'Fuel',
+		export: 'Export',
+		construction: 'Construction',
+		unknown: 'Removed mods',
+	};
+
+	const ERROR_EXAMPLES = [
+		{ title: 'A value that is not allowed', url: API + '/products/history?resolution=week' },
+		{ title: 'A typo in the name of a parameter', url: API + '/products/stats?pinned=true&serie=stored' },
+		{ title: 'Unknown ids are not an error', url: API + '/products?ids=Product_Coal,Product_Foo' },
+	];
+
+	let sessionId = '';
+	let gameDate = null;
+	let pinnedTick = -1;
+	let catalog = null;
+	let pinnedCatalog = null;
+	let pinnedCells = new Map();
+	let resolution = 'month';
+	let historyResult = null;
+	let sourcesResult = null;
+	let areErrorsShown = false;
+
+	// The request each view showed last, see fetchIfChanged.
+	const shownKeys = new Map();
+
+	function byId(id) {
+		return document.getElementById(id);
+	}
+
+	function el(tag, className, text) {
+		const element = document.createElement(tag);
+		if (className) {
+			element.className = className;
+		}
+		if (text !== undefined) {
+			element.textContent = text;
+		}
+		return element;
+	}
+
+	// Parses a date like "5-3-14" (year 5, month 3, day 14).
+	function parseDate(text) {
+		const parts = text.split('-').map(Number);
+		return { year: parts[0], month: parts[1], day: parts[2] };
+	}
+
+	function formatDate(date) {
+		return date.year + '-' + date.month + '-' + date.day;
+	}
+
+	function monthOf(date) {
+		return date.year + '-' + date.month;
+	}
+
+	// Returns the first day of the period that starts the given number of periods after start.
+	function addPeriods(start, resolution, periods) {
+		if (resolution === 'day') {
+			const days = ((start.year * MONTHS_PER_YEAR) + start.month - 1) * DAYS_PER_MONTH + start.day - 1 + periods;
+			const months = Math.floor(days / DAYS_PER_MONTH);
+			return {
+				year: Math.floor(months / MONTHS_PER_YEAR),
+				month: months % MONTHS_PER_YEAR + 1,
+				day: days % DAYS_PER_MONTH + 1,
+			};
+		}
+		if (resolution === 'month') {
+			const months = start.year * MONTHS_PER_YEAR + start.month - 1 + periods;
+			return { year: Math.floor(months / MONTHS_PER_YEAR), month: months % MONTHS_PER_YEAR + 1, day: 1 };
+		}
+		const years = resolution === 'quarterCentury' ? periods * YEARS_PER_QUARTER_CENTURY : periods;
+		return { year: start.year + years, month: 1, day: 1 };
+	}
+
+	function formatPeriod(date, resolution) {
+		switch (resolution) {
+			case 'day':
+				return formatDate(date);
+			case 'month':
+				return 'Y' + date.year + ' M' + date.month;
+			case 'quarterCentury':
+				return 'Y' + date.year + '-' + (date.year + YEARS_PER_QUARTER_CENTURY - 1);
+			default:
+				return 'Y' + date.year;
+		}
+	}
+
+	// Each product of stats is an object keyed by series name. Returns null for a product or series that is not
+	// in the response.
+	function seriesValue(response, productId, seriesName) {
+		const values = response.products[productId];
+		return values !== undefined && values[seriesName] !== undefined ? values[seriesName] : null;
+	}
+
+	function flowValue(response, productId, seriesName, period) {
+		const flow = seriesValue(response, productId, seriesName);
+		return flow !== null ? flow[FLOW[period]] : null;
+	}
+
+	function formatNumber(value) {
+		return value === null || value === undefined ? '-' : value.toLocaleString('en-US');
+	}
+
+	function formatShort(value) {
+		const size = Math.abs(value);
+		if (size >= 1e9) {
+			return trimZero((value / 1e9).toFixed(1)) + 'G';
+		}
+		if (size >= 1e6) {
+			return trimZero((value / 1e6).toFixed(1)) + 'M';
+		}
+		if (size >= 1e4) {
+			return trimZero((value / 1e3).toFixed(1)) + 'k';
+		}
+		return String(Math.round(value));
+	}
+
+	function trimZero(text) {
+		return text.endsWith('.0') ? text.slice(0, -2) : text;
+	}
+
+	// Errors that happen before the server reads the path are plain text, so we check the content type before
+	// parsing.
+	async function getJson(url) {
+		return await sendJson('GET', url, null);
+	}
+
+	// A POST to the game must have a JSON body.
+	async function sendJson(method, url, body) {
+		const options = body === null
+			? { method: method }
+			: { method: method, headers: { 'Content-Type': 'application/json' }, body: body };
+		const response = await fetch(url, options);
+		const contentType = response.headers.get('Content-Type') || '';
+		const text = await response.text();
+		const json = contentType.startsWith('application/json') ? JSON.parse(text) : null;
+		return {
+			method: method,
+			url: url,
+			body: body,
+			status: response.status,
+			contentType: contentType,
+			text: text,
+			json: json,
+		};
+	}
+
+	// Sends the request unless the view already shows the one with the same key. Keys include the session, so a
+	// new game fetches everything again. Returns null when there is nothing new to show, also when a newer request
+	// was sent while this one waited for its answer.
+	async function fetchIfChanged(view, key, url) {
+		const fullKey = sessionId + ' ' + key;
+		if (shownKeys.get(view) === fullKey) {
+			return null;
+		}
+		shownKeys.set(view, fullKey);
+		let result;
+		try {
+			result = await getJson(url);
+		} catch (e) {
+			forgetKey(view, fullKey);
+			throw e;
+		}
+		if (shownKeys.get(view) !== fullKey) {
+			return null;
+		}
+		if (result.status !== 200) {
+			// The next poll tries again.
+			forgetKey(view, fullKey);
+		}
+		return result;
+	}
+
+	function forgetKey(view, fullKey) {
+		if (shownKeys.get(view) === fullKey) {
+			shownKeys.delete(view);
+		}
+	}
+
+	function iconUrl(id) {
+		// The server ignores v. It makes the browser fetch the icons again after a load, since a game with other
+		// mods can have other icons.
+		return API + '/icons/' + encodeURIComponent(id) + '?v=' + encodeURIComponent(sessionId);
+	}
+
+	function icon(id) {
+		const image = el('img', 'icon');
+		image.alt = '';
+		image.loading = 'lazy';
+		// Not every proto has an icon.
+		image.onerror = () => {
+			image.style.visibility = 'hidden';
+		};
+		image.src = iconUrl(id);
+		return image;
+	}
+
+	function requestLine(url, prefix) {
+		const line = el('div', 'request', (prefix || '') + 'GET ');
+		const link = el('a', '', url);
+		link.href = url;
+		link.target = '_blank';
+		line.appendChild(link);
+		return line;
+	}
+
+	// Shows a request, the status and the response, formatted and shortened when long.
+	function showExchange(box, result) {
+		// A link would send a GET, so a POST shows its body instead.
+		const request = result.body === null
+			? [requestLine(result.url)]
+			: [el('div', 'request', result.method + ' ' + result.url), el('pre', '', result.body)];
+		const response = result.json !== null ? formatJson(result.json, '') : result.text;
+		box.replaceChildren(
+			...request,
+			el('div', 'status', result.status + ' ' + result.contentType),
+			el('pre', '', shorten(response)));
+	}
+
+	// One line per field, but a value that fits on a line stays on one. Arrays of numbers always stay on one line,
+	// so the points of a series are together.
+	function formatJson(value, indent) {
+		const line = formatJsonLine(value);
+		if (value === null || typeof value !== 'object' || indent.length + line.length <= 100 || isFlatArray(value)) {
+			return line;
+		}
+		const inner = indent + '  ';
+		if (Array.isArray(value)) {
+			return '[\n' + value.map(item => inner + formatJson(item, inner)).join(',\n') + '\n' + indent + ']';
+		}
+		const fields = Object.keys(value).map(key => inner + JSON.stringify(key) + ': ' + formatJson(value[key], inner));
+		return '{\n' + fields.join(',\n') + '\n' + indent + '}';
+	}
+
+	function formatJsonLine(value) {
+		if (value === null || typeof value !== 'object') {
+			return JSON.stringify(value);
+		}
+		if (Array.isArray(value)) {
+			return '[' + value.map(item => formatJsonLine(item)).join(', ') + ']';
+		}
+		const keys = Object.keys(value);
+		if (keys.length === 0) {
+			return '{}';
+		}
+		return '{ ' + keys.map(key => JSON.stringify(key) + ': ' + formatJsonLine(value[key])).join(', ') + ' }';
+	}
+
+	function isFlatArray(value) {
+		return Array.isArray(value) && value.every(item => item === null || typeof item !== 'object');
+	}
+
+	function shorten(text) {
+		const lines = text.split('\n');
+		const shown = lines.slice(0, MAX_RAW_LINES).map(line => line.length > MAX_RAW_LINE_LENGTH
+			? line.slice(0, MAX_RAW_LINE_LENGTH) + ' ...'
+			: line);
+		if (lines.length > MAX_RAW_LINES) {
+			shown.push('... ' + (lines.length - MAX_RAW_LINES) + ' more lines');
+		}
+		return shown.join('\n');
+	}
+
+	// Sizes the canvas to its size on the page, so it is sharp also on screens with a high resolution.
+	function prepareCanvas(canvas) {
+		const ratio = window.devicePixelRatio || 1;
+		const width = canvas.clientWidth;
+		const height = canvas.clientHeight;
+		canvas.width = Math.round(width * ratio);
+		canvas.height = Math.round(height * ratio);
+		const ctx = canvas.getContext('2d');
+		ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+		return { ctx: ctx, width: width, height: height };
+	}
+
+	// Rounds up to 1, 2 or 5 times a power of ten.
+	function roundUp(value) {
+		const power = Math.pow(10, Math.floor(Math.log10(value)));
+		for (const factor of [1, 2, 5]) {
+			if (value <= factor * power) {
+				return factor * power;
+			}
+		}
+		return 10 * power;
+	}
+
+	function fitText(ctx, text, maxWidth) {
+		if (ctx.measureText(text).width <= maxWidth) {
+			return text;
+		}
+		while (text.length > 1 && ctx.measureText(text + '...').width > maxWidth) {
+			text = text.slice(0, -1);
+		}
+		return text + '...';
+	}
+
+	// Each line is { color, values }. A null value is left out.
+	function drawLineChart(canvas, labels, lines) {
+		const { ctx, width, height } = prepareCanvas(canvas);
+		const left = 60;
+		const right = 20;
+		const top = 10;
+		const bottom = 30;
+
+		let min = 0;
+		let max = 0;
+		for (const line of lines) {
+			for (const value of line.values) {
+				if (value !== null) {
+					min = Math.min(min, value);
+					max = Math.max(max, value);
+				}
+			}
+		}
+		max = max > 0 ? roundUp(max) : 1;
+		min = min < 0 ? -roundUp(-min) : 0;
+
+		const count = labels.length;
+		const xOf = i => count > 1 ? left + i * (width - left - right) / (count - 1) : (left + width - right) / 2;
+		const yOf = value => top + (height - top - bottom) * (max - value) / (max - min);
+
+		ctx.font = '12px sans-serif';
+		ctx.lineWidth = 1;
+		ctx.textAlign = 'right';
+		ctx.textBaseline = 'middle';
+		for (let i = 0; i <= 4; ++i) {
+			const value = min + (max - min) * i / 4;
+			const y = Math.round(yOf(value)) + 0.5;
+			ctx.strokeStyle = '#444';
+			ctx.beginPath();
+			ctx.moveTo(left, y);
+			ctx.lineTo(width - right, y);
+			ctx.stroke();
+			ctx.fillStyle = '#999';
+			ctx.fillText(formatShort(value), left - 6, y);
+		}
+
+		// The newest point always gets a label.
+		ctx.textAlign = 'center';
+		ctx.textBaseline = 'top';
+		const step = Math.max(1, Math.ceil(count / 8));
+		for (let i = count - 1; i >= 0; i -= step) {
+			ctx.fillText(labels[i], xOf(i), height - bottom + 8);
+		}
+
+		ctx.lineWidth = 2;
+		for (const line of lines) {
+			ctx.strokeStyle = line.color;
+			ctx.fillStyle = line.color;
+			ctx.beginPath();
+			let isFirst = true;
+			line.values.forEach((value, i) => {
+				if (value === null) {
+					return;
+				}
+				if (isFirst) {
+					ctx.moveTo(xOf(i), yOf(value));
+					isFirst = false;
+				} else {
+					ctx.lineTo(xOf(i), yOf(value));
+				}
+			});
+			ctx.stroke();
+			line.values.forEach((value, i) => {
+				if (value !== null) {
+					ctx.beginPath();
+					ctx.arc(xOf(i), yOf(value), 2.5, 0, 2 * Math.PI);
+					ctx.fill();
+				}
+			});
+		}
+	}
+
+	// Each bar is { label, value }, largest first. Bars after MAX_BARS are summed up into one.
+	function drawBarChart(canvas, bars, color) {
+		const shown = bars.slice(0, MAX_BARS);
+		if (bars.length > MAX_BARS) {
+			const rest = bars.slice(MAX_BARS);
+			shown.push({ label: rest.length + ' more', value: rest.reduce((sum, bar) => sum + bar.value, 0) });
+		}
+		canvas.style.height = (Math.max(shown.length, 1) * BAR_ROW_HEIGHT + 4) + 'px';
+		const { ctx, width } = prepareCanvas(canvas);
+		ctx.font = '13px sans-serif';
+		ctx.textBaseline = 'middle';
+		if (shown.length === 0) {
+			ctx.fillStyle = '#999';
+			ctx.fillText('Nothing in this period.', 0, BAR_ROW_HEIGHT / 2);
+			return;
+		}
+
+		const labelWidth = Math.min(width * 0.45, 300);
+		const barSpace = width - labelWidth - 60;
+		const max = Math.max(...shown.map(bar => bar.value));
+		shown.forEach((bar, i) => {
+			const y = 2 + i * BAR_ROW_HEIGHT;
+			const barWidth = Math.max(1, barSpace * bar.value / max);
+			ctx.fillStyle = '#ccc';
+			ctx.textAlign = 'right';
+			ctx.fillText(fitText(ctx, bar.label, labelWidth - 8), labelWidth - 8, y + BAR_ROW_HEIGHT / 2);
+			ctx.fillStyle = color;
+			ctx.fillRect(labelWidth, y + 3, barWidth, BAR_ROW_HEIGHT - 6);
+			ctx.fillStyle = '#ccc';
+			ctx.textAlign = 'left';
+			ctx.fillText(formatShort(bar.value), labelWidth + barWidth + 6, y + BAR_ROW_HEIGHT / 2);
+		});
+	}
+
+	function legendItem(text, color) {
+		const item = el('span', 'legendItem');
+		const swatch = el('span', 'swatch');
+		swatch.style.background = color;
+		item.append(swatch, text);
+		return item;
+	}
+
+	async function pollV1() {
+		const info = await getJson(API + '/game-info');
+		showExchange(byId('gameInfoExchange'), info);
+		if (info.status !== 200) {
+			return;
+		}
+
+		const game = info.json;
+		if (game.sessionId !== sessionId) {
+			// Another game was started or loaded. Its products, names and icons may differ, so we drop what we kept.
+			sessionId = game.sessionId;
+			pinnedTick = -1;
+			catalog = null;
+			pinnedCatalog = null;
+		}
+		gameDate = parseDate(game.date);
+		showGameInfo(game);
+		await loadServerInfo();
+
+		// While the game runs, the same tick means the same data. A paused game can still change by input commands.
+		if (game.tick !== pinnedTick || game.isPaused) {
+			pinnedTick = game.tick;
+			await loadPinned();
+		}
+		await loadCatalog();
+		await loadCharts();
+		if (!areErrorsShown) {
+			await showErrors();
+			areErrorsShown = true;
+		}
+	}
+
+	async function pollV1Loop() {
+		try {
+			await pollV1();
+		} catch (e) {
+			// Mostly the game does not answer, for example while it loads. The server may also have been restarted
+			// with another policy for other origins, so we ask for it again.
+			console.error(e);
+			shownKeys.delete('serverInfo');
+		}
+		setTimeout(pollV1Loop, POLL_MS);
+	}
+
+	// The policy changes only when the server is restarted, see pollV1Loop.
+	async function loadServerInfo() {
+		const result = await fetchIfChanged('serverInfo', 'serverInfo', API + '/server-info');
+		if (result === null) {
+			return;
+		}
+		showExchange(byId('serverInfoExchange'), result);
+		if (result.status !== 200) {
+			return;
+		}
+		const info = result.json;
+		byId('otherOriginsPolicy').textContent = OTHER_ORIGINS_TEXTS[info.otherOrigins] || info.otherOrigins;
+		// The server starts on its default port when none is given.
+		for (const argument of document.querySelectorAll('.portArgument')) {
+			argument.textContent = info.port === DEFAULT_PORT ? '' : 'port:' + info.port + ' ';
+		}
+	}
+
+	function showGameInfo(game) {
+		const date = parseDate(game.date);
+		byId('gameInfoDate').textContent =
+			game.date + ' (year ' + date.year + ', month ' + date.month + ', day ' + date.day + ')';
+		byId('gameInfoTick').textContent = game.tick;
+		byId('gameInfoSpeed').textContent = game.isPaused ? 'paused, ' + game.speed + 'x when running' : game.speed + 'x';
+		byId('gameInfoGameId').textContent = game.gameId;
+		byId('gameInfoSessionId').textContent = game.sessionId;
+	}
+
+	async function loadCatalog() {
+		if (gameDate === null) {
+			return;
+		}
+		const url = API + '/products' + (byId('includeLocked').checked ? '?includeLocked=true' : '');
+		const result = await fetchIfChanged('catalog', url + ' ' + monthOf(gameDate), url);
+		if (result === null) {
+			return;
+		}
+		showExchange(byId('catalogExchange'), result);
+		if (result.status === 200) {
+			catalog = result.json;
+			showCatalog();
+			fillProductPicker();
+		}
+	}
+
+	function showCatalog() {
+		const items = catalog.products.map(product => {
+			const item = el('div', product.isUnlocked ? '' : 'locked');
+			item.title = product.id + ' (' + product.kind + ')';
+			item.append(icon(product.id), product.name);
+			return item;
+		});
+		byId('catalog').replaceChildren(...items);
+		if (catalog.products.length > 0) {
+			byId('iconRequest').replaceChildren(requestLine(iconUrl(catalog.products[0].id), 'Icons: '));
+		}
+	}
+
+	function fillProductPicker() {
+		const picker = byId('product');
+		const chosen = picker.value;
+		picker.replaceChildren(...catalog.products.map(product => {
+			const option = el('option', '', product.name);
+			option.value = product.id;
+			return option;
+		}));
+		// Keeps the chosen product, otherwise starts with the first pinned one.
+		const firstPinned = pinnedCatalog !== null && pinnedCatalog.products.length > 0
+			? pinnedCatalog.products[0].id
+			: '';
+		for (const id of [chosen, firstPinned]) {
+			if (catalog.products.some(product => product.id === id)) {
+				picker.value = id;
+				break;
+			}
+		}
+	}
+
+	async function loadPinned() {
+		// Stats have no order and no names, those come from the catalog of pinned products.
+		const pinned = await getJson(API + '/products?pinned=true');
+		showExchange(byId('pinnedCatalogExchange'), pinned);
+		if (pinned.status !== 200) {
+			return;
+		}
+		const stats = await getJson(API + '/products/stats?pinned=true');
+		showExchange(byId('pinnedStatsExchange'), stats);
+		if (stats.status !== 200) {
+			return;
+		}
+		const isChanged = pinnedCatalog === null || !hasSameOrder(pinnedCatalog.products, pinned.json.products);
+		pinnedCatalog = pinned.json;
+		if (isChanged) {
+			buildPinnedRows();
+		}
+		updatePinnedRows(stats.json);
+	}
+
+	function hasSameOrder(products, otherProducts) {
+		return products.length === otherProducts.length
+			&& products.every((product, i) => product.id === otherProducts[i].id);
+	}
+
+	// Rows are built when the pinned products or their order changed, polls only change their numbers.
+	function buildPinnedRows() {
+		pinnedCells = new Map();
+		const rows = [];
+		for (const product of pinnedCatalog.products) {
+			const cells = {
+				quantity: el('td', 'number'),
+				stored: el('td'),
+				produced: el('td', 'number'),
+				consumed: el('td', 'number'),
+			};
+			const iconCell = el('td');
+			iconCell.appendChild(icon(product.id));
+			const row = el('tr');
+			row.append(iconCell, el('td', '', product.name), cells.quantity, cells.stored, cells.produced,
+				cells.consumed);
+			pinnedCells.set(product.id, cells);
+			rows.push(row);
+		}
+		if (rows.length === 0) {
+			const cell = el('td', 'note', 'No products are pinned. Pin some in the game and they show up here.');
+			cell.colSpan = 6;
+			const row = el('tr');
+			row.appendChild(cell);
+			rows.push(row);
+		}
+		byId('pinnedRows').replaceChildren(...rows);
+	}
+
+	function updatePinnedRows(stats) {
+		for (const [id, cells] of pinnedCells) {
+			cells.quantity.textContent = formatNumber(seriesValue(stats, id, 'quantity'));
+			cells.stored.replaceChildren(
+				storageBar(seriesValue(stats, id, 'stored'), seriesValue(stats, id, 'storageCapacity')));
+			cells.produced.textContent = formatNumber(flowValue(stats, id, 'produced', 'lastMonth'));
+			cells.consumed.textContent = formatNumber(flowValue(stats, id, 'consumed', 'lastMonth'));
+		}
+	}
+
+	function storageBar(stored, capacity) {
+		const box = el('div', 'storage');
+		if (capacity === null || capacity <= 0) {
+			box.textContent = formatNumber(stored);
+			return box;
+		}
+		box.appendChild(el('div', '', formatNumber(stored) + ' / ' + formatNumber(capacity)));
+		const bar = el('div', 'bar');
+		const fill = el('div', 'fill');
+		// Global buffers can hold more than the storages.
+		fill.style.width = Math.min(100, 100 * stored / capacity) + '%';
+		bar.appendChild(fill);
+		box.appendChild(bar);
+		return box;
+	}
+
+	async function loadCharts() {
+		await loadHistory();
+		await loadSources();
+	}
+
+	async function loadHistory() {
+		const productId = byId('product').value;
+		if (gameDate === null || productId === '') {
+			return;
+		}
+		const url = API + '/products/history?ids=' + encodeURIComponent(productId) + '&resolution=' + resolution
+			+ '&' + HISTORY_PARAMETERS[resolution];
+		// The last point is the period in progress, so we fetch again every day. A chart of only the finished periods
+		// would need a new request only when the period changes.
+		const result = await fetchIfChanged('history', url + ' ' + formatDate(gameDate), url);
+		if (result === null) {
+			return;
+		}
+		showExchange(byId('historyExchange'), result);
+		historyResult = result.status === 200 ? { productId: productId, response: result.json } : null;
+		drawHistory();
+	}
+
+	function drawHistory() {
+		const canvas = byId('historyChart');
+		const legend = byId('historyLegend');
+		const product = historyResult !== null ? historyResult.response.products[historyResult.productId] : undefined;
+		if (product === undefined) {
+			prepareCanvas(canvas);
+			legend.replaceChildren();
+			return;
+		}
+
+		// Each series of the product has an array of points, all of the same length. Point i covers the period that
+		// starts i periods after start. The last point is the period in progress.
+		const response = historyResult.response;
+		const start = parseDate(response.start);
+		const lines = Object.entries(product).map(([name, points]) => ({
+			name: name,
+			color: SERIES_COLORS[name] || '#ccc',
+			values: points,
+		}));
+		const pointCount = lines.length > 0 ? lines[0].values.length : 0;
+		const labels = Array.from({ length: pointCount }, (_, i) =>
+			formatPeriod(addPeriods(start, response.resolution, i), response.resolution));
+		drawLineChart(canvas, labels, lines);
+		legend.replaceChildren(
+			...lines.map(line => legendItem(line.name, line.color)),
+			el('span', 'note', 'The last point is the period in progress.'));
+	}
+
+	async function loadSources() {
+		const productId = byId('product').value;
+		if (gameDate === null || productId === '') {
+			return;
+		}
+		const period = byId('period').value;
+		const url = API + '/products/sources?ids=' + encodeURIComponent(productId) + '&period=' + period;
+		// Totals of finished periods change only with the month. The other periods are in progress, so we fetch
+		// them again every day.
+		const isFinished = period === 'lastMonth' || period === 'lastYear';
+		const fetchedFor = isFinished ? monthOf(gameDate) : formatDate(gameDate);
+		const result = await fetchIfChanged('sources', url + ' ' + fetchedFor, url);
+		if (result === null) {
+			return;
+		}
+		showExchange(byId('sourcesExchange'), result);
+		sourcesResult = result.status === 200 ? { productId: productId, response: result.json } : null;
+		drawSources();
+	}
+
+	function drawSources() {
+		const product = sourcesResult !== null ? sourcesResult.response.products[sourcesResult.productId] : undefined;
+		for (const side of ['produced', 'consumed']) {
+			const canvas = byId(side + 'Chart');
+			const title = byId(side + 'Title');
+			if (product === undefined) {
+				title.textContent = '';
+				canvas.style.height = '0px';
+				prepareCanvas(canvas);
+				continue;
+			}
+			const data = product[side];
+			title.textContent = (side === 'produced' ? 'Produced' : 'Consumed') + ', total ' + formatNumber(data.total);
+			const bars = data.rows.map(row => ({ label: rowLabel(row, sourcesResult.response.names), value: row.quantity }));
+			drawBarChart(canvas, bars, SERIES_COLORS[side]);
+		}
+	}
+
+	// A recipe row has the ids of the recipe and the machine type, an entity row the id of the building or vehicle
+	// type. The other types have no id.
+	function rowLabel(row, names) {
+		const nameOf = id => names[id] || id;
+		switch (row.type) {
+			case 'recipe':
+				return nameOf(row.recipe) + ' (' + nameOf(row.machine) + ')';
+			case 'entity':
+				return nameOf(row.entity);
+			default:
+				// Later versions may add types.
+				return ROW_NAMES[row.type] || row.type;
+		}
+	}
+
+	async function showErrors() {
+		const box = byId('errors');
+		box.replaceChildren();
+		for (const example of ERROR_EXAMPLES) {
+			const exchange = el('div', 'exchange');
+			box.append(el('h3', '', example.title), exchange);
+			showExchange(exchange, await getJson(example.url));
+		}
+	}
+
+	// The routes do not change while the page is open, unless a mod adds some. Reloading the page shows those.
+	async function showRoutes() {
+		const result = await getJson('/routes');
+		byId('routesExchange').replaceChildren(
+			requestLine(result.url),
+			el('div', 'status', result.status + ' ' + result.contentType));
+		if (result.status !== 200 || !Array.isArray(result.json)) {
+			return;
+		}
+		const routes = [...result.json].sort((a, b) => a.path.localeCompare(b.path) || a.method.localeCompare(b.method));
+		byId('routeRows').replaceChildren(...routes.map(routeRow));
+	}
+
+	function routeRow(route) {
+		const params = el('td');
+		for (const param of route.params) {
+			params.append(el('div', 'param', describeParam(param)));
+			if (param.description) {
+				params.append(el('div', 'note', param.description));
+			}
+		}
+		const row = el('tr');
+		row.append(el('td', 'route', route.method + ' ' + route.path), params, el('td', '', route.description));
+		return row;
+	}
+
+	// For example "count: int = 12" or "resolution: string = "month", one of day, month".
+	function describeParam(param) {
+		let text = param.name + ': ' + param.type;
+		if ('default' in param) {
+			text += ' = ' + JSON.stringify(param.default);
+		}
+		if (param.from === 'path') {
+			text += ' (in the path)';
+		}
+		if (param.values) {
+			text += ', one of ' + param.values.join(', ');
+		}
+		return text;
+	}
+
+	function showResolution() {
+		for (const button of document.querySelectorAll('#resolutions button')) {
+			button.classList.toggle('selected', button.dataset.resolution === resolution);
+		}
+	}
+
+	function run(action) {
+		action().catch(error => console.error(error));
+	}
+
+	byId('includeLocked').onchange = () => run(async () => {
+		await loadCatalog();
+		await loadCharts();
+	});
+	byId('product').onchange = () => run(loadCharts);
+	byId('period').onchange = () => run(loadSources);
+	for (const button of document.querySelectorAll('#resolutions button')) {
+		button.onclick = () => {
+			resolution = button.dataset.resolution;
+			showResolution();
+			run(loadHistory);
+		};
+	}
+	window.addEventListener('resize', () => {
+		drawHistory();
+		drawSources();
+	});
+
+	showResolution();
+	run(showRoutes);
+	pollV1Loop();
+</script>
+</body>
+</html>
