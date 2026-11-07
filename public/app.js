@@ -58,6 +58,10 @@ function render() {
 	const info = state.info;
 	if (info && info.sessionId !== sessionId) {
 		sessionId = info.sessionId;
+		pinnedHistory = null;
+		pinnedHistoryKey = '';
+		heatHistory = null;
+		heatKey = '';
 		cards.clear();
 		$('#cards').replaceChildren();
 		loadCatalog();
@@ -71,6 +75,7 @@ function render() {
 	}
 	renderCards();
 	renderOverview();
+	if (state.pinned.map((p) => p.id).join(',') !== pinnedHistoryKey) loadPinnedHistory();
 	if (openId) updateDetailValues();
 }
 
@@ -111,10 +116,161 @@ function renderCards() {
 		card.net.textContent = (net > 0 ? '+' : '') + fmt(net) + ' Monat';
 		card.net.className = net > 0 ? 'up' : net < 0 ? 'down' : '';
 	});
+	updateSparks();
+}
+
+// ------------------------------------------------------------------------------------------------ monthly history of pinned products
+
+// Loaded for every viewer, because the sparklines on the cards need it. The server caches it for a few seconds.
+let pinnedHistory = null;   // { start, products: { id: { produced, consumed, quantity } } }
+let pinnedHistoryKey = '';
+
+async function loadPinnedHistory() {
+	if (!state || state.pinned.length === 0) {
+		pinnedHistory = null;
+		pinnedHistoryKey = '';
+		return;
+	}
+	const ids = state.pinned.slice(0, 20).map((p) => p.id);
+	pinnedHistoryKey = ids.join(',');
+	try {
+		const h = await getJson('/api/history?ids=' + pinnedHistoryKey + '&resolution=month');
+		if (ids.join(',') !== pinnedHistoryKey) return;
+		pinnedHistory = h;
+		updateSparks();
+		renderTrends();
+	} catch (e) { /* keep old data */ }
+}
+setInterval(loadPinnedHistory, 20000);
+
+function updateSparks() {
+	if (!pinnedHistory) return;
+	for (const [id, card] of cards) {
+		const q = pinnedHistory.products[id] && pinnedHistory.products[id].quantity;
+		if (q) drawSpark(card.spark, q.slice(-12));
+	}
+}
+
+function drawSpark(canvas, values) {
+	const dpr = window.devicePixelRatio || 1;
+	const w = canvas.clientWidth, h = canvas.clientHeight;
+	if (!w || values.length < 2) return;
+	canvas.width = w * dpr;
+	canvas.height = h * dpr;
+	const ctx = canvas.getContext('2d');
+	ctx.scale(dpr, dpr);
+	const max = Math.max(1, ...values);
+	const x = (i) => 2 + (i / (values.length - 1)) * (w - 4);
+	const y = (v) => h - 3 - (v / max) * (h - 6);
+	ctx.strokeStyle = COLORS.quantity;
+	ctx.lineWidth = 1.5;
+	ctx.beginPath();
+	values.forEach((v, i) => (i === 0 ? ctx.moveTo(x(i), y(v)) : ctx.lineTo(x(i), y(v))));
+	ctx.stroke();
+	ctx.fillStyle = COLORS.quantity;
+	ctx.beginPath();
+	ctx.arc(x(values.length - 1), y(values[values.length - 1]), 2.5, 0, 7);
+	ctx.fill();
+}
+
+// ------------------------------------------------------------------------------------------------ trends tab: heatmap and relative stock chart
+
+let hmMetric = 'balance';
+let heatHistory = null;
+let heatKey = '', heatFetchedAt = 0;
+const HEAT_MONTHS = 12;
+const PALETTE = ['#7db4ff', '#6fcf7f', '#ecc45c', '#ee7a7a', '#c58cf0', '#5fd6d0', '#f09a5f', '#b0b6c0', '#e87fb4', '#a3d35f'];
+
+$('#hmSwitch').onclick = (event) => {
+	if (!event.target.dataset.hm) return;
+	hmMetric = event.target.dataset.hm;
+	setActive($('#hmSwitch'), 'hm', hmMetric);
+	renderHeatmap();
+};
+
+function topActiveIds() {
+	return catalog.filter((p) => allStats[p.id])
+		.map((p) => ({ id: p.id, activity: (flow(allStats[p.id], 'produced', 'lifetime') || 0) + (flow(allStats[p.id], 'consumed', 'lifetime') || 0) }))
+		.filter((x) => x.activity > 0)
+		.sort((a, b) => b.activity - a.activity)
+		.slice(0, 20)
+		.map((x) => x.id);
+}
+
+async function renderTrends() {
+	if (activeTab !== 'trends') return;
+	renderTrendChart();
+	const ids = topActiveIds();
+	const key = ids.join(',');
+	if (ids.length && (key !== heatKey || Date.now() - heatFetchedAt > 15000)) {
+		heatKey = key;
+		heatFetchedAt = Date.now();
+		try {
+			const h = await getJson('/api/history?ids=' + key + '&resolution=month');
+			if (key === heatKey) heatHistory = h;
+		} catch (e) { /* keep old */ }
+	}
+	renderHeatmap(ids);
+}
+
+function renderHeatmap(ids) {
+	ids = ids || topActiveIds();
+	const box = $('#heatmap');
+	if (!heatHistory || ids.length === 0) {
+		box.replaceChildren(el('p', 'note', 'Noch keine Produktionsdaten.'));
+		return;
+	}
+	const h = heatHistory;
+	const length = Math.max(...ids.map((id) => (h.products[id] && h.products[id].produced ? h.products[id].produced.length : 0)));
+	const first = Math.max(0, length - HEAT_MONTHS);
+	const table = el('table', 'heatmap');
+	const head = el('tr');
+	head.append(el('th'));
+	for (let i = first; i < length; i++) head.append(el('th', 'col', addPeriods(h.start, 'month', i)));
+	table.append(head);
+
+	for (const id of ids) {
+		const series = h.products[id];
+		if (!series || !series.produced) continue;
+		const value = (i) => hmMetric === 'balance' ? series.produced[i] - series.consumed[i] : series[hmMetric][i];
+		let scale = 0;
+		for (let i = first; i < length; i++) scale = Math.max(scale, Math.abs(value(i) || 0));
+		const tr = el('tr');
+		const name = el('th', 'rowname', names.get(id) || id);
+		name.onclick = () => openDetail(id, names.get(id) || id);
+		tr.append(name);
+		for (let i = first; i < length; i++) {
+			const v = value(i) || 0;
+			const td = el('td', i === length - 1 ? 'last' : '', v === 0 ? '' : fmt(v));
+			const t = scale > 0 ? Math.min(1, Math.abs(v) / scale) : 0;
+			const positive = hmMetric === 'balance' ? v >= 0 : hmMetric === 'produced';
+			if (t > 0) td.style.background = (positive ? 'rgba(111,207,127,' : 'rgba(238,122,122,') + (0.1 + 0.75 * t).toFixed(2) + ')';
+			td.title = (names.get(id) || id) + ' · ' + addPeriods(h.start, 'month', i) + ': ' + fmt(v);
+			tr.append(td);
+		}
+		table.append(tr);
+	}
+	box.replaceChildren(table);
+}
+
+function renderTrendChart() {
+	const canvas = $('#trendChart');
+	const h = pinnedHistory;
+	const usable = h ? Object.entries(h.products).filter(([, s]) => s.quantity && Math.max(...s.quantity) > 0).slice(0, PALETTE.length) : [];
+	$('#trendEmpty').hidden = usable.length > 0;
+	canvas.hidden = usable.length === 0;
+	if (usable.length === 0) return;
+	const length = Math.max(...usable.map(([, s]) => s.quantity.length));
+	const labels = Array.from({ length }, (_, i) => addPeriods(h.start, 'month', i));
+	drawChart(canvas, labels, usable.map(([id, s], i) => {
+		const max = Math.max(...s.quantity);
+		return { name: names.get(id) || id, color: PALETTE[i], values: s.quantity.map((v) => (v / max) * 100) };
+	}));
 }
 
 function makeCard(product) {
 	const root = el('div', 'card');
+	const spark = el('canvas', 'spark');
 	const top = el('div', 'top');
 	const img = el('img');
 	img.alt = '';
@@ -128,21 +284,22 @@ function makeCard(product) {
 	const row = el('div', 'flow');
 	const produced = el('span', 'up'), consumed = el('span', 'down'), net = el('span');
 	row.append(produced, consumed, net);
-	root.append(top, qty, bar, row);
+	root.append(top, qty, bar, row, spark);
 	root.onclick = () => openDetail(product.id, product.name);
-	return { root, qty, bar, fill, produced, consumed, net };
+	return { root, qty, bar, fill, produced, consumed, net, spark };
 }
 
 // ------------------------------------------------------------------------------------------------ tabs
 
 let activeTab = 'overview';
+const NEEDS_ALL = ['overview', 'trends', 'all'];
 $('#tabs').onclick = (event) => {
 	const tab = event.target.dataset && event.target.dataset.tab;
 	if (!tab) return;
 	activeTab = tab;
 	for (const b of $('#tabs').children) b.classList.toggle('active', b.dataset.tab === tab);
-	for (const name of ['overview', 'pinned', 'all', 'live']) $('#tab-' + name).hidden = name !== tab;
-	if (tab === 'all' || tab === 'overview') { renderTable(); renderOverview(); refreshAll(); }
+	for (const name of ['overview', 'pinned', 'trends', 'all', 'live']) $('#tab-' + name).hidden = name !== tab;
+	if (NEEDS_ALL.includes(tab)) { renderTable(); renderOverview(); renderTrends(); refreshAll(); }
 	if (tab === 'live') refreshShot();
 };
 
@@ -161,11 +318,12 @@ async function loadCatalog() {
 }
 
 async function refreshAll() {
-	if (activeTab !== 'all' && activeTab !== 'overview') return;
+	if (!NEEDS_ALL.includes(activeTab)) return;
 	try {
 		allStats = (await getJson('/api/stats')).products;
 		renderTable();
 		renderOverview();
+		renderTrends();
 	} catch (e) { /* keep old data */ }
 }
 setInterval(refreshAll, 5000);

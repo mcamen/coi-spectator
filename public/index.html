@@ -19,6 +19,7 @@
 <nav id="tabs">
 	<button data-tab="overview" class="active">Übersicht</button>
 	<button data-tab="pinned">Angeheftet</button>
+	<button data-tab="trends">Verläufe</button>
 	<button data-tab="all">Alle Produkte</button>
 	<button data-tab="live" id="liveTab" hidden>Live-Bild</button>
 </nav>
@@ -43,6 +44,21 @@
 		<p id="pinnedEmpty" class="note" hidden>Der Streamer hat aktuell keine Produkte angeheftet.</p>
 		<div id="cards" class="cards"></div>
 		<p class="note">Klick auf ein Produkt zeigt Verlauf und Herkunft.</p>
+	</section>
+
+	<section id="tab-trends" hidden>
+		<h3>Heatmap der letzten 12 Monate</h3>
+		<div class="switch" id="hmSwitch">
+			<button data-hm="balance" class="active">Bilanz</button>
+			<button data-hm="produced">Produktion</button>
+			<button data-hm="consumed">Verbrauch</button>
+		</div>
+		<div id="heatmap" class="tablewrap"></div>
+		<p class="note">Die 20 aktivsten Produkte. Farbe relativ zum Höchstwert des jeweiligen Produkts. Grün = Überschuss bzw. Produktion, Rot = Defizit bzw. Verbrauch. Der letzte Monat läuft noch.</p>
+
+		<h3>Bestandsverlauf der angehefteten Produkte (in % des jeweiligen Höchstwerts)</h3>
+		<canvas id="trendChart"></canvas>
+		<p id="trendEmpty" class="note" hidden>Noch keine Bestandsdaten.</p>
 	</section>
 
 	<section id="tab-all" hidden>

@@ -6,7 +6,9 @@ siehe [docs/web-api.md](docs/web-api.md)). Zuschauer öffnen eine Webseite und s
 - Spieldatum, Geschwindigkeit, Pause
 - eine **Übersicht** (Startseite): Spielzeit, Kennzahlen sowie Ranglisten für größte Produktion, größten
   Verbrauch, Produkte im Defizit und fast volle Lager (dieser oder letzter Monat)
-- die im Spiel **angehefteten Produkte** (Menge, Lager, Produktion/Verbrauch, Bilanz)
+- die im Spiel **angehefteten Produkte** (Menge, Lager, Produktion/Verbrauch, Bilanz, Mini-Verlauf der letzten 12 Monate)
+- **Verläufe:** Heatmap der letzten 12 Monate (Bilanz, Produktion oder Verbrauch der 20 aktivsten Produkte) und
+  ein Liniendiagramm des Bestandsverlaufs der angehefteten Produkte
 - Detailansicht je Produkt: Verlaufsdiagramme (Tage/Monate/Jahre/25 Jahre), Herkunft und Verwendung
 - Tabelle aller freigeschalteten Produkte (suchen, sortieren)
 - Live-Bild (Screenshot der Spielkamera, alle ~8 s)
