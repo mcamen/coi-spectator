@@ -17,13 +17,29 @@
 </header>
 
 <nav id="tabs">
-	<button data-tab="pinned" class="active">Angeheftet</button>
+	<button data-tab="overview" class="active">Übersicht</button>
+	<button data-tab="pinned">Angeheftet</button>
 	<button data-tab="all">Alle Produkte</button>
 	<button data-tab="live" id="liveTab" hidden>Live-Bild</button>
 </nav>
 
 <main>
-	<section id="tab-pinned">
+	<section id="tab-overview">
+		<div class="kpis" id="kpis"></div>
+		<div class="switch" id="ovSwitch">
+			<button data-ov="thisMonth" class="active">Dieser Monat</button>
+			<button data-ov="lastMonth">Letzter Monat</button>
+		</div>
+		<div class="panels">
+			<div class="panel"><h3>Größte Produktion</h3><div id="ovProduced"></div></div>
+			<div class="panel"><h3>Größter Verbrauch</h3><div id="ovConsumed"></div></div>
+			<div class="panel"><h3>Defizit (Verbrauch &gt; Produktion)</h3><div id="ovDeficit"></div></div>
+			<div class="panel"><h3>Lager fast voll (ab 80 %)</h3><div id="ovFull"></div></div>
+		</div>
+		<p class="note">Klick auf ein Produkt zeigt Verlauf und Herkunft.</p>
+	</section>
+
+	<section id="tab-pinned" hidden>
 		<p id="pinnedEmpty" class="note" hidden>Der Streamer hat aktuell keine Produkte angeheftet.</p>
 		<div id="cards" class="cards"></div>
 		<p class="note">Klick auf ein Produkt zeigt Verlauf und Herkunft.</p>

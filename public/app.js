@@ -70,6 +70,7 @@ function render() {
 		speed.classList.toggle('paused', info.isPaused);
 	}
 	renderCards();
+	renderOverview();
 	if (openId) updateDetailValues();
 }
 
@@ -134,14 +135,14 @@ function makeCard(product) {
 
 // ------------------------------------------------------------------------------------------------ tabs
 
-let activeTab = 'pinned';
+let activeTab = 'overview';
 $('#tabs').onclick = (event) => {
 	const tab = event.target.dataset && event.target.dataset.tab;
 	if (!tab) return;
 	activeTab = tab;
 	for (const b of $('#tabs').children) b.classList.toggle('active', b.dataset.tab === tab);
-	for (const name of ['pinned', 'all', 'live']) $('#tab-' + name).hidden = name !== tab;
-	if (tab === 'all') { renderTable(); refreshAll(); }
+	for (const name of ['overview', 'pinned', 'all', 'live']) $('#tab-' + name).hidden = name !== tab;
+	if (tab === 'all' || tab === 'overview') { renderTable(); renderOverview(); refreshAll(); }
 	if (tab === 'live') refreshShot();
 };
 
@@ -155,16 +156,17 @@ async function loadCatalog() {
 	try {
 		catalog = (await getJson('/api/products')).products;
 		names = new Map(catalog.map((p) => [p.id, p.name]));
-		if (activeTab === 'all') refreshAll();
+		refreshAll();
 	} catch (e) { /* retried on next session change */ }
 }
 
 async function refreshAll() {
-	if (activeTab !== 'all') return;
+	if (activeTab !== 'all' && activeTab !== 'overview') return;
 	try {
 		allStats = (await getJson('/api/stats')).products;
 		renderTable();
-	} catch (e) { /* keep old table */ }
+		renderOverview();
+	} catch (e) { /* keep old data */ }
 }
 setInterval(refreshAll, 5000);
 
@@ -212,6 +214,87 @@ $('#table thead').onclick = (event) => {
 	sortKey = key;
 	renderTable();
 };
+
+// ------------------------------------------------------------------------------------------------ overview
+
+let ovPeriod = 'thisMonth';
+const OVERVIEW_ROWS = 8;
+
+$('#ovSwitch').onclick = (event) => {
+	if (!event.target.dataset.ov) return;
+	ovPeriod = event.target.dataset.ov;
+	setActive($('#ovSwitch'), 'ov', ovPeriod);
+	renderOverview();
+};
+
+function kpi(label, value, warn) {
+	const d = el('div', warn ? 'kpi warn' : 'kpi');
+	d.append(el('b', '', value), el('span', '', label));
+	return d;
+}
+
+// items: { id, name, value, text, sub, cls }; the bar is relative to the largest value.
+function fillRanking(container, items, barClass, emptyText = 'Nichts auffällig.') {
+	container.replaceChildren();
+	if (items.length === 0) {
+		container.append(el('p', 'note', emptyText));
+		return;
+	}
+	const max = Math.max(...items.map((i) => i.value));
+	for (const item of items.slice(0, OVERVIEW_ROWS)) {
+		const row = el('div', 'row');
+		row.append(el('span', '', item.name), el('b', '', item.text));
+		if (item.sub) row.append(el('span', 'sub', item.sub));
+		const bar = el('div', 'bar');
+		const fill = el('div', barClass);
+		fill.style.width = (max > 0 ? (item.value / max) * 100 : 0) + '%';
+		bar.append(fill);
+		row.append(bar);
+		row.onclick = () => openDetail(item.id, item.name);
+		container.append(row);
+	}
+}
+
+function renderOverview() {
+	if (!state || activeTab !== 'overview') return;
+	const info = state.info;
+	const rows = catalog.map((p) => {
+		const s = allStats[p.id] || {};
+		return {
+			id: p.id, name: p.name, quantity: s.quantity || 0, stored: s.stored || 0, capacity: s.storageCapacity || 0,
+			produced: flow(s, 'produced', ovPeriod) || 0, consumed: flow(s, 'consumed', ovPeriod) || 0,
+		};
+	});
+	const active = rows.filter((r) => r.produced > 0 || r.consumed > 0);
+	const deficits = rows.filter((r) => r.consumed > r.produced).sort((a, b) => (b.consumed - b.produced) - (a.consumed - a.produced));
+	const nearlyFull = rows.filter((r) => r.capacity > 0 && r.stored / r.capacity >= 0.8)
+		.sort((a, b) => b.stored / b.capacity - a.stored / a.capacity);
+
+	const kpis = $('#kpis');
+	kpis.replaceChildren();
+	if (info) {
+		const [year, month, day] = info.date.split('-');
+		kpis.append(kpi('Spielzeit', 'J' + year + ' M' + month + ' T' + day));
+		kpis.append(kpi('Geschwindigkeit', info.isPaused ? 'Pausiert' : info.speed + '×', info.isPaused));
+	}
+	kpis.append(kpi('Freigeschaltete Produkte', String(catalog.length)));
+	kpis.append(kpi('Produkte in Bewegung', String(active.length)));
+	kpis.append(kpi('Produkte im Defizit', String(deficits.length), deficits.length > 0));
+	kpis.append(kpi('Lager fast voll', String(nearlyFull.length), nearlyFull.length > 0));
+
+	const byValue = (key) => rows.filter((r) => r[key] > 0).sort((a, b) => b[key] - a[key])
+		.map((r) => ({ id: r.id, name: r.name, value: r[key], text: fmt(r[key]) }));
+	fillRanking($('#ovProduced'), byValue('produced'), 'goodbar', 'Noch keine Produktion.');
+	fillRanking($('#ovConsumed'), byValue('consumed'), 'badbar', 'Noch kein Verbrauch.');
+	fillRanking($('#ovDeficit'), deficits.map((r) => ({
+		id: r.id, name: r.name, value: r.consumed - r.produced, text: '−' + fmt(r.consumed - r.produced),
+		sub: 'Bestand ' + fmt(r.quantity),
+	})), 'badbar');
+	fillRanking($('#ovFull'), nearlyFull.map((r) => ({
+		id: r.id, name: r.name, value: r.stored / r.capacity, text: Math.round((r.stored / r.capacity) * 100) + ' %',
+		sub: fmt(r.stored) + ' / ' + fmt(r.capacity),
+	})), 'warnbar');
+}
 
 // ------------------------------------------------------------------------------------------------ live image
 

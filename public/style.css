@@ -65,3 +65,16 @@ canvas { width: 100%; height: 200px; display: block; }
 .legend { font-size: 0.8em; color: var(--muted); margin-top: 0.2em; }
 .legend span { margin-right: 1em; }
 .legend i { display: inline-block; width: 0.8em; height: 0.8em; margin-right: 0.3em; }
+
+.kpis { display: grid; grid-template-columns: repeat(auto-fill, minmax(10em, 1fr)); gap: 0.8em; margin-bottom: 1em; }
+.kpi { background: var(--panel); border: 1px solid var(--line); border-radius: 0.5em; padding: 0.7em 0.9em; }
+.kpi b { display: block; font-size: 1.5em; }
+.kpi span { color: var(--muted); font-size: 0.85em; }
+.kpi.warn b { color: var(--warn); }
+.panels { display: grid; grid-template-columns: repeat(auto-fit, minmax(20em, 1fr)); gap: 0.8em; margin: 0.8em 0; }
+.panel { background: var(--panel); border: 1px solid var(--line); border-radius: 0.5em; padding: 0.4em 0.9em 0.8em; }
+.panel .row { cursor: pointer; }
+.panel .row:hover > span:first-child { color: var(--accent); }
+.panel .bar > div.warnbar { background: var(--warn); }
+.panel .bar > div.badbar { background: var(--bad); }
+.panel .bar > div.goodbar { background: var(--good); }
