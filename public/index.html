@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Captain of Industry – Spectator</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+	<h1 id="title">Captain of Industry</h1>
+	<div class="status">
+		<span id="date" class="pill" title="Spieldatum (Jahr-Monat-Tag)">–</span>
+		<span id="speed" class="pill">–</span>
+		<span id="conn" class="pill off"><i></i><span>verbinde…</span></span>
+	</div>
+</header>
+
+<nav id="tabs">
+	<button data-tab="pinned" class="active">Angeheftet</button>
+	<button data-tab="all">Alle Produkte</button>
+	<button data-tab="live" id="liveTab" hidden>Live-Bild</button>
+</nav>
+
+<main>
+	<section id="tab-pinned">
+		<p id="pinnedEmpty" class="note" hidden>Der Streamer hat aktuell keine Produkte angeheftet.</p>
+		<div id="cards" class="cards"></div>
+		<p class="note">Klick auf ein Produkt zeigt Verlauf und Herkunft.</p>
+	</section>
+
+	<section id="tab-all" hidden>
+		<input id="filter" type="search" placeholder="Produkt suchen…" autocomplete="off">
+		<div class="tablewrap">
+			<table id="table">
+				<thead><tr>
+					<th data-sort="name">Produkt</th>
+					<th data-sort="quantity" class="num">Menge</th>
+					<th data-sort="stored" class="num">Gelagert</th>
+					<th data-sort="produced" class="num">Produziert (Monat)</th>
+					<th data-sort="consumed" class="num">Verbraucht (Monat)</th>
+					<th data-sort="lastNet" class="num">Bilanz (Vormonat)</th>
+				</tr></thead>
+				<tbody></tbody>
+			</table>
+		</div>
+	</section>
+
+	<section id="tab-live" hidden>
+		<img id="shot" alt="Live-Ansicht des Spiels">
+		<p class="note">Das Bild aktualisiert sich alle paar Sekunden.</p>
+	</section>
+</main>
+
+<dialog id="detail">
+	<div class="dhead">
+		<img id="dIcon" alt="">
+		<h2 id="dName"></h2>
+		<button id="dClose" aria-label="Schließen">✕</button>
+	</div>
+	<div class="dvalues" id="dValues"></div>
+	<div class="switch" id="resSwitch">
+		<button data-res="day">Tage</button>
+		<button data-res="month" class="active">Monate</button>
+		<button data-res="year">Jahre</button>
+		<button data-res="quarterCentury">25 Jahre</button>
+	</div>
+	<h3 id="flowTitle">Produktion und Verbrauch</h3>
+	<canvas id="flowChart"></canvas>
+	<h3>Bestand</h3>
+	<canvas id="levelChart"></canvas>
+	<div class="switch" id="periodSwitch">
+		<button data-p="thisMonth">Dieser Monat</button>
+		<button data-p="lastMonth" class="active">Letzter Monat</button>
+		<button data-p="thisYear">Dieses Jahr</button>
+		<button data-p="lastYear">Letztes Jahr</button>
+		<button data-p="lifetime">Gesamt</button>
+	</div>
+	<div class="sources">
+		<div><h3>Herkunft</h3><div id="srcProduced"></div></div>
+		<div><h3>Verwendung</h3><div id="srcConsumed"></div></div>
+	</div>
+</dialog>
+
+<script src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,51 @@
+# CoI Spectator
+
+Read-only "Second Screen" für Captain-of-Industry-Streams (ab Spiel-Update 4.3, nutzt dessen Web-API,
+siehe [docs/web-api.md](docs/web-api.md)). Zuschauer öffnen eine Webseite und sehen live:
+
+- Spieldatum, Geschwindigkeit, Pause
+- die im Spiel **angehefteten Produkte** (Menge, Lager, Produktion/Verbrauch, Bilanz)
+- Detailansicht je Produkt: Verlaufsdiagramme (Tage/Monate/Jahre/25 Jahre), Herkunft und Verwendung
+- Tabelle aller freigeschalteten Produkte (suchen, sortieren)
+- Live-Bild (Screenshot der Spielkamera, alle ~8 s)
+
+Tipp: Der Streamer steuert über das **Anheften im Spiel**, was zuerst angezeigt wird.
+
+## Starten
+
+Benötigt Node.js ≥ 20, keine weiteren Abhängigkeiten.
+
+```bash
+npm start
+```
+
+Dann `http://localhost:8080/`. Das Spiel muss laufen, die Web-API ist per Standard auf Port 3073 erreichbar.
+
+| Variable | Standard | Bedeutung |
+|---|---|---|
+| `GAME_URL` | `http://127.0.0.1:3073` | Adresse der Spiel-API |
+| `PORT` / `HOST` | `8080` / `0.0.0.0` | Wo das Dashboard lauscht |
+| `POLL_MS` | `2000` | Abfrageintervall des Spiels |
+| `TITLE` | `Captain of Industry – Spectator` | Seitentitel |
+| `SCREENSHOT` | `on` | `off` blendet das Live-Bild aus |
+| `SCREENSHOT_SIZE` | `1280x720` | Größe der Screenshots |
+| `TRUST_PROXY` | – | `1`: Client-IP aus `CF-Connecting-IP`/`X-Forwarded-For` (hinter Tunnel/Proxy) |
+| `RATE_PER_MINUTE` | `120` | Anfragen pro Client und Minute |
+| `MAX_STREAMS` | `500` | Max. gleichzeitige Live-Verbindungen |
+
+## Sicherheit / Architektur
+
+- Die Zuschauer sprechen **nie** direkt mit dem Spiel. Der Server fragt das Spiel selbst ab (ein Poll für alle),
+  cached Antworten und verteilt sie per Server-Sent-Events. Die Last auf das Spiel hängt nicht von der Zuschauerzahl ab.
+- **Read-only:** Es werden nur GET-Anfragen akzeptiert. Die Spiel-Route `/command` (Spielsteuerung!) wird nie
+  weitergereicht; alle Parameter werden validiert und neu zusammengesetzt.
+- Das Spiel-API selbst (Port 3073) **niemals** ins Internet freigeben. Nur Port 8080 dieses Servers veröffentlichen,
+  z. B. per Cloudflare Tunnel (`cloudflared tunnel --url http://localhost:8080`, dazu `TRUST_PROXY=1`) oder Router-Portfreigabe.
+- Das Live-Bild zeigt, was die Spielkamera zeigt. Wer das nicht möchte: `SCREENSHOT=off`.
+- Die Rate-Limits und Verbindungslimit schützen vor Überlastung, ersetzen aber keinen DDoS-Schutz.
+
+## Struktur
+
+- `server/server.js` – Proxy, Cache, SSE, statische Dateien
+- `public/` – Frontend (Vanilla JS, keine Build-Schritte)
+- `docs/` – Erkenntnisse zum Web-API, Rohdaten in `docs/raw/`

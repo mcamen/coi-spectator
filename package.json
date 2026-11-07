@@ -1,0 +1,12 @@
+{
+  "name": "coi-spectator",
+  "version": "0.1.0",
+  "description": "Read-only live spectator dashboard for Captain of Industry streams, built on the game's web API",
+  "private": true,
+  "scripts": {
+    "start": "node server/server.js"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}
