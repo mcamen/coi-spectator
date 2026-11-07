@@ -88,3 +88,19 @@ canvas { width: 100%; height: 200px; display: block; }
 .heatmap td.last { outline: 1px dashed var(--muted); }
 .spark { width: 100%; height: 28px; margin-top: 0.4em; }
 #trendChart { height: 260px; }
+
+.panel.wide { grid-column: 1 / -1; }
+.t10 { display: grid; grid-template-columns: 2fr 4fr 6em; gap: 0.1em 0.8em; align-items: center; padding: 0.35em 0; border-bottom: 1px solid var(--line); cursor: pointer; font-size: 0.9em; }
+.t10:last-child { border-bottom: 0; }
+.t10:hover .t10name { color: var(--accent); }
+.t10rank { color: var(--muted); margin-right: 0.5em; display: inline-block; width: 1.4em; text-align: right; }
+.t10name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.t10bars .bar { height: 0.5em; margin: 2px 0; }
+.t10bars .bar > div { background: var(--bad); }
+.t10bars .bar.cmp > div { background: var(--muted); height: 100%; }
+.t10bars .bar.cmp { height: 0.3em; }
+.t10num { text-align: right; white-space: nowrap; }
+.t10num b { display: block; }
+.t10num span { color: var(--muted); font-size: 0.85em; }
+.t10main { grid-column: 1 / -1; color: var(--muted); font-size: 0.8em; padding-left: 1.9em; }
+@media (max-width: 40em) { .t10 { grid-template-columns: 1fr auto; } .t10bars { grid-column: 1 / -1; } }

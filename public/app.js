@@ -413,6 +413,72 @@ function fillRanking(container, items, barClass, emptyText = 'Nichts auffällig.
 	}
 }
 
+// Top 10 materials by consumption in the selected period, compared with the other month, with the biggest consumer
+// (recipe or building) of each material from /api/sources.
+const TOP_N = 10;
+let top10Consumers = { key: '', fetchedAt: 0, byId: new Map() };
+
+function rowLabel(r, nameMap) {
+	const nameOf = (id) => nameMap[id] || names.get(id) || id;
+	return r.recipe ? nameOf(r.recipe) : r.entity ? nameOf(r.entity) : ROW_NAMES[r.type] || r.type;
+}
+
+async function loadTop10Consumers(ids, per) {
+	const key = per + ':' + ids.join(',');
+	if (key === top10Consumers.key && Date.now() - top10Consumers.fetchedAt < 15000) return;
+	top10Consumers = { ...top10Consumers, key, fetchedAt: Date.now() };
+	try {
+		const s = await getJson('/api/sources?ids=' + ids.join(',') + '&period=' + per);
+		if (top10Consumers.key !== key) return;
+		const byId = new Map();
+		for (const id of ids) {
+			const side = s.products[id] && s.products[id].consumed;
+			if (side && side.rows.length && side.total > 0) {
+				const top = side.rows[0];
+				byId.set(id, rowLabel(top, s.names || {}) + ' (' + Math.round((top.quantity / side.total) * 100) + ' %)');
+			}
+		}
+		top10Consumers.byId = byId;
+		renderOverview();
+	} catch (e) { /* show without consumers */ }
+}
+
+function renderTop10(rows) {
+	const other = ovPeriod === 'thisMonth' ? 'lastMonth' : 'thisMonth';
+	$('#ovCompareName').textContent = other === 'lastMonth' ? 'letzter Monat' : 'dieser Monat';
+	const compare = (id) => flow(allStats[id], 'consumed', other) || 0;
+	const top = rows.filter((r) => r.consumed > 0).sort((a, b) => b.consumed - a.consumed).slice(0, TOP_N);
+	const container = $('#ovConsumed');
+	container.replaceChildren();
+	if (top.length === 0) {
+		container.append(el('p', 'note', 'Noch kein Verbrauch.'));
+		return;
+	}
+	loadTop10Consumers(top.map((r) => r.id), ovPeriod);
+	const max = Math.max(...top.map((r) => Math.max(r.consumed, compare(r.id))));
+	top.forEach((r, i) => {
+		const c = compare(r.id);
+		const row = el('div', 't10');
+		const name = el('span', 't10name');
+		name.append(el('span', 't10rank', String(i + 1)), r.name);
+		const bars = el('div', 't10bars');
+		const a = el('div', 'bar'), af = el('div');
+		af.style.width = (r.consumed / max) * 100 + '%';
+		a.append(af);
+		const b = el('div', 'bar cmp'), bf = el('div');
+		bf.style.width = (c / max) * 100 + '%';
+		b.append(bf);
+		bars.append(a, b);
+		const num = el('div', 't10num');
+		num.append(el('b', '', fmt(r.consumed)), el('span', '', 'Vgl. ' + fmt(c)));
+		row.append(name, bars, num);
+		const main = top10Consumers.byId.get(r.id);
+		if (main) row.append(el('div', 't10main', 'Hauptverbraucher: ' + main));
+		row.onclick = () => openDetail(r.id, r.name);
+		container.append(row);
+	});
+}
+
 function renderOverview() {
 	if (!state || activeTab !== 'overview') return;
 	const info = state.info;
@@ -443,7 +509,7 @@ function renderOverview() {
 	const byValue = (key) => rows.filter((r) => r[key] > 0).sort((a, b) => b[key] - a[key])
 		.map((r) => ({ id: r.id, name: r.name, value: r[key], text: fmt(r[key]) }));
 	fillRanking($('#ovProduced'), byValue('produced'), 'goodbar', 'Noch keine Produktion.');
-	fillRanking($('#ovConsumed'), byValue('consumed'), 'badbar', 'Noch kein Verbrauch.');
+	renderTop10(rows);
 	fillRanking($('#ovDeficit'), deficits.map((r) => ({
 		id: r.id, name: r.name, value: r.consumed - r.produced, text: '−' + fmt(r.consumed - r.produced),
 		sub: 'Bestand ' + fmt(r.quantity),

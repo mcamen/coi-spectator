@@ -32,8 +32,12 @@
 			<button data-ov="lastMonth">Letzter Monat</button>
 		</div>
 		<div class="panels">
+			<div class="panel wide">
+				<h3>Top 10 Materialverbrauch</h3>
+				<div id="ovConsumed"></div>
+				<div class="legend"><span><i style="background:var(--bad)"></i>gewählter Zeitraum</span><span><i style="background:var(--muted)"></i>Vergleich: <b id="ovCompareName">letzter Monat</b></span><span>Der laufende Monat ist noch nicht abgeschlossen. Mengen in Spieleinheiten, Flüssigkeiten und Stückgut gemischt.</span></div>
+			</div>
 			<div class="panel"><h3>Größte Produktion</h3><div id="ovProduced"></div></div>
-			<div class="panel"><h3>Größter Verbrauch</h3><div id="ovConsumed"></div></div>
 			<div class="panel"><h3>Defizit (Verbrauch &gt; Produktion)</h3><div id="ovDeficit"></div></div>
 			<div class="panel"><h3>Lager fast voll (ab 80 %)</h3><div id="ovFull"></div></div>
 		</div>

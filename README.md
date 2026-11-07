@@ -4,8 +4,9 @@ Read-only "Second Screen" für Captain-of-Industry-Streams (ab Spiel-Update 4.3,
 siehe [docs/web-api.md](docs/web-api.md)). Zuschauer öffnen eine Webseite und sehen live:
 
 - Spieldatum, Geschwindigkeit, Pause
-- eine **Übersicht** (Startseite): Spielzeit, Kennzahlen sowie Ranglisten für größte Produktion, größten
-  Verbrauch, Produkte im Defizit und fast volle Lager (dieser oder letzter Monat)
+- eine **Übersicht** (Startseite): Spielzeit, Kennzahlen sowie eine **Top 10 des Materialverbrauchs** (mit
+  Vergleich zum anderen Monat und dem Hauptverbraucher je Material) sowie Ranglisten für größte Produktion,
+  Produkte im Defizit und fast volle Lager (dieser oder letzter Monat)
 - die im Spiel **angehefteten Produkte** (Menge, Lager, Produktion/Verbrauch, Bilanz, Mini-Verlauf der letzten 12 Monate)
 - **Verläufe:** Heatmap der letzten 12 Monate (Bilanz, Produktion oder Verbrauch der 20 aktivsten Produkte) und
   ein Liniendiagramm des Bestandsverlaufs der angehefteten Produkte
