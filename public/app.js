@@ -34,6 +34,7 @@ let state = null;
 let sessionId = '';
 let names = new Map();         // product id -> name, from the catalog
 const cards = new Map();
+let shownOverviewKey = '';
 
 function iconUrl(id) {
 	return '/api/icons/' + encodeURIComponent(id) + '?v=' + sessionId;
@@ -45,8 +46,23 @@ function connect() {
 		state = JSON.parse(event.data);
 		render();
 	});
-	source.onerror = () => setConnection(false, 'Verbindung zum Server verloren');
+	source.onerror = () => {
+		setConnection(false, 'Verbindung zum Server verloren');
+		// The browser reconnects by itself after a dropped connection, but gives up after an error answer such as
+		// "too many viewers".
+		if (source.readyState === EventSource.CLOSED) setTimeout(connect, 10000);
+	};
 }
+
+// A viewer who has the page in a background tab causes no requests. Everything catches up when the tab shows again.
+const pageHidden = () => document.hidden;
+document.addEventListener('visibilitychange', () => {
+	if (document.hidden) return;
+	refreshAll();
+	refreshShot();
+	loadPinnedHistory();
+	loadDetail();
+});
 
 function setConnection(online, text) {
 	const conn = $('#conn');
@@ -64,6 +80,8 @@ function render() {
 		heatKey = '';
 		cards.clear();
 		$('#cards').replaceChildren();
+		tableRows.clear();
+		tableOrder = '';
 		loadCatalog();
 	}
 	setConnection(state.online, state.online ? 'live' : state.error);
@@ -74,7 +92,12 @@ function render() {
 		speed.classList.toggle('paused', info.isPaused);
 	}
 	renderCards();
-	renderOverview();
+	// The overview shows the date and the speed, everything else on it changes with refreshAll.
+	const overviewKey = info ? info.date + info.isPaused + info.speed : '';
+	if (overviewKey !== shownOverviewKey) {
+		shownOverviewKey = overviewKey;
+		renderOverview();
+	}
 	if (state.pinned.map((p) => p.id).join(',') !== pinnedHistoryKey) loadPinnedHistory();
 	if (openId) updateDetailValues();
 }
@@ -134,6 +157,7 @@ let pinnedHistory = null;   // { start, products: { id: { produced, consumed, qu
 let pinnedHistoryKey = '';
 
 async function loadPinnedHistory() {
+	if (pageHidden()) return;
 	if (!state || state.pinned.length === 0) {
 		pinnedHistory = null;
 		pinnedHistoryKey = '';
@@ -234,7 +258,13 @@ function renderHeatmap(ids) {
 	const table = el('table', 'heatmap');
 	const head = el('tr');
 	head.append(el('th'));
-	for (let i = first; i < length; i++) head.append(el('th', 'col', addPeriods(h.start, 'month', i)));
+	// The year stands above the first column and above every January, so the columns stay narrow.
+	for (let i = first; i < length; i++) {
+		const [year, month] = addPeriods(h.start, 'month', i).split(' ');
+		const th = el('th', 'col');
+		th.append(el('small', '', i === first || month === 'M1' ? year : ''), month);
+		head.append(th);
+	}
 	table.append(head);
 
 	for (const id of ids) {
@@ -311,6 +341,7 @@ $('#tabs').onclick = (event) => {
 	for (const name of ['overview', 'pinned', 'trends', 'all', 'live']) $('#tab-' + name).hidden = name !== tab;
 	if (NEEDS_ALL.includes(tab)) { renderTable(); renderOverview(); renderTrends(); refreshAll(); }
 	if (tab === 'live') refreshShot();
+	if (tab === 'pinned') updateSparks();   // they cannot be drawn while the tab is hidden
 };
 
 // ------------------------------------------------------------------------------------------------ all products
@@ -328,7 +359,7 @@ async function loadCatalog() {
 }
 
 async function refreshAll() {
-	if (!NEEDS_ALL.includes(activeTab)) return;
+	if (!NEEDS_ALL.includes(activeTab) || pageHidden()) return;
 	try {
 		allStats = (await getJson('/api/stats')).products;
 		renderTable();
@@ -354,8 +385,29 @@ function renderTable() {
 		const x = a.v[sortKey], y = b.v[sortKey];
 		return (typeof x === 'string' ? x.localeCompare(y, 'de') : x - y) * sortDir;
 	});
-	const body = $('#table tbody');
-	body.replaceChildren(...rows.map(({ p, v }) => {
+	// Rows are kept and only their texts change, so icons do not reload and the table does not flicker.
+	for (const { p, v } of rows) {
+		const row = tableRow(p);
+		TABLE_KEYS.forEach((key, i) => {
+			const text = fmt(v[key]);
+			if (row.cells[i].textContent !== text) row.cells[i].textContent = text;
+		});
+		row.cells[TABLE_KEYS.length - 1].className = 'num ' + (v.lastNet > 0 ? 'up' : v.lastNet < 0 ? 'down' : '');
+	}
+	const order = rows.map(({ p }) => p.id).join(',');
+	if (order !== tableOrder) {
+		tableOrder = order;
+		$('#table tbody').replaceChildren(...rows.map(({ p }) => tableRows.get(p.id).tr));
+	}
+}
+
+const TABLE_KEYS = ['quantity', 'stored', 'produced', 'consumed', 'lastNet'];
+const tableRows = new Map();
+let tableOrder = '';
+
+function tableRow(p) {
+	let row = tableRows.get(p.id);
+	if (!row) {
 		const tr = el('tr');
 		const name = el('td');
 		const img = el('img');
@@ -365,14 +417,13 @@ function renderTable() {
 		img.onerror = () => img.remove();
 		name.append(img, p.name);
 		tr.append(name);
-		for (const key of ['quantity', 'stored', 'produced', 'consumed', 'lastNet']) {
-			const td = el('td', 'num', fmt(v[key]));
-			if (key === 'lastNet') td.className = 'num ' + (v[key] > 0 ? 'up' : v[key] < 0 ? 'down' : '');
-			tr.append(td);
-		}
+		const cells = TABLE_KEYS.map(() => el('td', 'num'));
+		tr.append(...cells);
 		tr.onclick = () => openDetail(p.id, p.name);
-		return tr;
-	}));
+		row = { tr, cells };
+		tableRows.set(p.id, row);
+	}
+	return row;
 }
 $('#filter').oninput = renderTable;
 $('#table thead').onclick = (event) => {
@@ -595,7 +646,7 @@ function renderOverview() {
 
 let shotEnabled = false;
 function refreshShot() {
-	if (!shotEnabled || activeTab !== 'live') return;
+	if (!shotEnabled || activeTab !== 'live' || pageHidden()) return;
 	const img = new Image();
 	img.onload = () => { $('#shot').src = img.src; };
 	img.src = '/api/screenshot?t=' + Date.now();
@@ -660,7 +711,7 @@ function updateDetailValues() {
 }
 
 async function loadDetail() {
-	if (!openId) return;
+	if (!openId || pageHidden()) return;
 	if (!state.stats[openId] && !allStats[openId]) {
 		try { allStats = { ...allStats, ...(await getJson('/api/stats?ids=' + openId)).products }; updateDetailValues(); } catch (e) { /* ignore */ }
 	}
@@ -760,8 +811,8 @@ function drawChart(canvas, labels, series) {
 	const y = (v) => top + (1 - (v - min) / (max - min)) * (height - top - bottom);
 
 	ctx.font = '11px system-ui, sans-serif';
-	ctx.fillStyle = '#8b919b';
-	ctx.strokeStyle = '#383c44';
+	ctx.fillStyle = '#94918a';
+	ctx.strokeStyle = '#343129';
 	ctx.lineWidth = 1;
 	ctx.textAlign = 'right';
 	for (let i = 0; i <= 4; i++) {

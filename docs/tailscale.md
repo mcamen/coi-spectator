@@ -65,8 +65,9 @@ npm start
 Mit `start.bat`: Entferne in der Datei das `rem` vor `set TRUST_PROXY=1` und ergänze `set HOST=127.0.0.1`.
 
 Erklärung:
-- `TRUST_PROXY=1` liest die Zuschauer-IP aus `X-Forwarded-For`. Ohne das zählen alle Zuschauer als **ein** Client
-  und laufen schnell in das Limit von 120 Anfragen pro Minute.
+- `TRUST_PROXY=1` liest die Zuschauer-IP aus `X-Forwarded-For`. Nur damit gilt das Limit von 120 Anfragen pro
+  Minute je Zuschauer. Reicht der Tunnel die IP nicht weiter, kommen alle Anfragen vom eigenen Rechner und werden
+  gar nicht begrenzt. Das Dashboard funktioniert dann trotzdem, aber ohne diesen Schutz.
 - `HOST=127.0.0.1` bindet den Server nur an den eigenen Rechner. Erreichbar ist er dann ausschließlich über den
   Tunnel (und lokal für dich), nicht mehr aus dem Heimnetz. Dann kann auch niemand die Header fälschen.
 
@@ -130,8 +131,8 @@ Danach ist die Adresse sofort nicht mehr erreichbar. Mit `tailscale funnel --bg 
 - **Nur bestimmte Ports:** Funnel veröffentlicht über die Ports 443, 8443 und 10000. Der Standard (443) ist richtig.
   Dein lokaler Port (8080) ist davon unabhängig.
 - **Bandbreite:** Funnel hat nicht veröffentlichte Bandbreitenlimits. Das größte Datenvolumen verursacht das
-  Live-Bild (rund 270 KB alle 8 Sekunden pro Zuschauer). Bei vielen Zuschauern `SCREENSHOT=off` setzen oder die
-  Größe mit `SCREENSHOT_SIZE=960x540` verkleinern.
+  Live-Bild (rund 200 KB alle 8 Sekunden pro Zuschauer, der den Tab „Live-Bild" offen hat). Bei vielen Zuschauern
+  `SCREENSHOT=off` setzen oder die Größe weiter verkleinern, z. B. `SCREENSHOT_SIZE=640x360`.
 - **Server-Sent Events:** Das Dashboard hält pro Zuschauer eine dauerhafte Verbindung. Das funktioniert über
   Funnel. Das Limit `MAX_STREAMS` (Standard 500) schützt den Server.
 - **Öffentlich heißt öffentlich:** Jeder mit dem Link kann zusehen. Das Dashboard ist read-only, aber das Live-Bild
@@ -146,6 +147,6 @@ Danach ist die Adresse sofort nicht mehr erreichbar. Mit `tailscale funnel --bg 
 | `funnel` nicht erlaubt / Link zur Admin-Konsole | Funnel-Attribut in der Richtlinie freischalten (Schritt 3) |
 | Browser meldet Zertifikatsfehler | **Enable HTTPS** (Schritt 3) fehlt, oder das Zertifikat wird noch ausgestellt; einige Minuten warten und neu laden |
 | Seite lädt, zeigt aber „verbinde…" | Dashboard-Server läuft nicht oder `tailscale funnel status` zeigt einen anderen Port |
-| Zuschauer bekommen 429 „Zu viele Anfragen" | `TRUST_PROXY=1` fehlt, alle Zuschauer teilen sich eine IP |
+| Zuschauer bekommen 429 „Zu viele Anfragen" | Mehrere Zuschauer teilen sich eine IP (z. B. gleiches WLAN), oder `RATE_PER_MINUTE` ist zu niedrig gesetzt |
 | Adresse von außen nicht erreichbar, lokal schon | Mit Handy im Mobilfunknetz testen; DNS braucht nach dem ersten Start einige Minuten |
 | Spiel offline | Dashboard zeigt „Das Spiel ist nicht erreichbar", das Spiel muss laufen und die Web-API aktiv sein |

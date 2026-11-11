@@ -6,6 +6,7 @@
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
+const zlib = require('zlib');
 
 const cfg = {
 	game: (process.env.GAME_URL || 'http://127.0.0.1:3073').replace(/\/+$/, ''),
@@ -14,7 +15,7 @@ const cfg = {
 	pollMs: Number(process.env.POLL_MS || 2000),
 	title: process.env.TITLE || 'Mesonix',
 	screenshot: (process.env.SCREENSHOT || 'on') !== 'off',
-	screenshotSize: process.env.SCREENSHOT_SIZE || '1280x720',
+	screenshotSize: process.env.SCREENSHOT_SIZE || '960x540',
 	trustProxy: process.env.TRUST_PROXY === '1',
 	maxStreams: Number(process.env.MAX_STREAMS || 500),
 	ratePerMinute: Number(process.env.RATE_PER_MINUTE || 120),
@@ -104,7 +105,8 @@ const HISTORY_SETTINGS = {
 // ---------------------------------------------------------------------------------------------------------------
 // Live state, polled once for all viewers and pushed through server-sent events.
 
-let state = { online: false, info: null, pinned: [], stats: {}, updated: 0, error: 'Noch keine Verbindung zum Spiel.' };
+let state = { online: false, info: null, pinned: [], stats: {}, error: 'Noch keine Verbindung zum Spiel.' };
+let statePayload = '';
 let lastSessionId = null;
 const streams = new Set();
 
@@ -113,23 +115,30 @@ async function poll() {
 		const info = await gameGet('/api/v1/game-info', 0);
 		if (lastSessionId !== null && info.sessionId !== lastSessionId) {
 			cache.clear();
+			icons.clear();
+			knownIds = null;
 		}
 		lastSessionId = info.sessionId;
 		const [pinned, stats] = await Promise.all([
 			gameGet('/api/v1/products?pinned=true', 10000),
 			gameGet('/api/v1/products/stats?pinned=true', 0),
 		]);
-		state = { online: true, info, pinned: pinned.products, stats: stats.products, updated: Date.now(), error: '' };
+		state = { online: true, info, pinned: pinned.products, stats: stats.products, error: '' };
 	} catch (e) {
-		state = { ...state, online: false, error: 'Das Spiel ist nicht erreichbar.', updated: Date.now() };
+		state = { ...state, online: false, error: 'Das Spiel ist nicht erreichbar.' };
 		console.warn('[poll]', e.message);
 	}
 	broadcast();
 	setTimeout(poll, cfg.pollMs);
 }
 
+// Viewers only get a message when something changed, so a paused game costs no bandwidth.
 function broadcast() {
 	const payload = 'event: state\ndata: ' + JSON.stringify(state) + '\n\n';
+	if (payload === statePayload) {
+		return;
+	}
+	statePayload = payload;
 	for (const res of streams) {
 		res.write(payload);
 	}
@@ -156,8 +165,15 @@ function clientIp(req) {
 	return req.socket.remoteAddress;
 }
 
+// Requests from this machine are not limited. They come from the streamer, or from a tunnel that does not pass the
+// address of the viewer on. Limiting those would lock all viewers out together, because they would share one bucket.
+const LOOPBACK = new Set(['127.0.0.1', '::1', '::ffff:127.0.0.1']);
+
 function allowed(req) {
 	const ip = clientIp(req);
+	if (LOOPBACK.has(ip)) {
+		return true;
+	}
 	const minute = Math.floor(Date.now() / 60000);
 	const bucket = buckets.get(ip);
 	if (!bucket || bucket.minute !== minute) {
@@ -189,9 +205,60 @@ const MIME = {
 	'.ico': 'image/x-icon',
 };
 
-function sendJson(res, status, body, extraHeaders) {
-	res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', ...extraHeaders });
-	res.end(JSON.stringify(body));
+function acceptsGzip(res) {
+	return /\bgzip\b/.test((res.req && res.req.headers['accept-encoding']) || '');
+}
+
+// Cached answers of the game are the same object for every viewer, so they are serialized and compressed once.
+const encoded = new WeakMap();
+
+function sendJson(res, status, body) {
+	let entry = encoded.get(body);
+	if (!entry) {
+		const text = Buffer.from(JSON.stringify(body));
+		entry = { text, gzip: text.length > 1024 ? zlib.gzipSync(text) : null };
+		encoded.set(body, entry);
+	}
+	const headers = { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', Vary: 'Accept-Encoding' };
+	if (entry.gzip && acceptsGzip(res)) {
+		res.writeHead(status, { ...headers, 'Content-Encoding': 'gzip' });
+		return res.end(entry.gzip);
+	}
+	res.writeHead(status, headers);
+	res.end(entry.text);
+}
+
+// Icons are requested by the hundreds when the product table opens, so they do not count against the rate limit.
+// To keep that safe only ids of the product catalog reach the game, and every icon is fetched once per session.
+const icons = new Map();
+let knownIds = null;
+
+async function sendIcon(id, res) {
+	if (!ID_RE.test(id)) {
+		throw new HttpError(400, 'Invalid id');
+	}
+	if (!knownIds) {
+		const catalog = await gameGet('/api/v1/products?includeLocked=true', 60000);
+		knownIds = new Set(catalog.products.map((p) => p.id));
+	}
+	if (!knownIds.has(id)) {
+		throw new HttpError(404, 'Unknown icon');
+	}
+	if (!icons.has(id)) {
+		const request = fetch(cfg.game + '/api/v1/icons/' + id, { signal: AbortSignal.timeout(8000) }).then(async (r) => {
+			return r.ok ? { buf: Buffer.from(await r.arrayBuffer()), type: r.headers.get('content-type') || 'image/png' } : null;
+		}).catch(() => {
+			icons.delete(id);   // the game did not answer, try again next time
+			return null;
+		});
+		icons.set(id, request);
+	}
+	const icon = await icons.get(id);
+	if (!icon) {
+		throw new HttpError(404, 'No icon');
+	}
+	res.writeHead(200, { 'Content-Type': icon.type, 'Cache-Control': 'public, max-age=86400' });
+	res.end(icon.buf);
 }
 
 async function handleApi(url, req, res) {
@@ -212,6 +279,9 @@ async function handleApi(url, req, res) {
 		streams.add(res);
 		req.on('close', () => streams.delete(res));
 		return;
+	}
+	if (route.startsWith('/api/icons/')) {
+		return sendIcon(route.slice('/api/icons/'.length), res);
 	}
 	if (!allowed(req)) {
 		throw new HttpError(429, 'Zu viele Anfragen.');
@@ -256,15 +326,6 @@ async function handleApi(url, req, res) {
 			return res.end(img.buf);
 		}
 		default:
-			if (route.startsWith('/api/icons/')) {
-				const id = route.slice('/api/icons/'.length);
-				if (!ID_RE.test(id)) {
-					throw new HttpError(400, 'Invalid id');
-				}
-				const icon = await gameGet('/api/v1/icons/' + id, 10 * 60 * 1000, true);
-				res.writeHead(200, { 'Content-Type': icon.type, 'Cache-Control': 'public, max-age=3600' });
-				return res.end(icon.buf);
-			}
 			throw new HttpError(404, 'Unknown route');
 	}
 }
@@ -275,7 +336,13 @@ function serveStatic(url, res) {
 	if (!file.startsWith(publicDir + path.sep) || !fs.existsSync(file) || !fs.statSync(file).isFile()) {
 		throw new HttpError(404, 'Not found');
 	}
-	res.writeHead(200, { 'Content-Type': MIME[path.extname(file)] || 'application/octet-stream', 'Cache-Control': 'no-cache' });
+	const type = MIME[path.extname(file)] || 'application/octet-stream';
+	const headers = { 'Content-Type': type, 'Cache-Control': 'no-cache', Vary: 'Accept-Encoding' };
+	if (type.includes('charset') && acceptsGzip(res)) {
+		res.writeHead(200, { ...headers, 'Content-Encoding': 'gzip' });
+		return fs.createReadStream(file).pipe(zlib.createGzip()).pipe(res);
+	}
+	res.writeHead(200, headers);
 	fs.createReadStream(file).pipe(res);
 }
 

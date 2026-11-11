@@ -117,3 +117,18 @@ canvas { width: 100%; height: 200px; display: block; }
 .level-warn { color: var(--warn); }
 .badge { margin-left: auto; font-size: 0.8em; font-weight: 600; border: 1px solid currentColor; border-radius: 1em; padding: 0 0.6em; white-space: nowrap; }
 .badge[hidden] { display: none; }
+
+/* Narrow screens: nothing may be wider than the page, wide content scrolls inside its own box. */
+nav { overflow-x: auto; scrollbar-width: none; }
+nav button { white-space: nowrap; flex: none; }
+.panels { grid-template-columns: repeat(auto-fit, minmax(min(20em, 100%), 1fr)); }
+.cards { grid-template-columns: repeat(auto-fill, minmax(min(15em, 100%), 1fr)); }
+.panel, .card { min-width: 0; }
+.row > span:first-child { overflow: hidden; text-overflow: ellipsis; }
+.heatmap th.col small { display: block; color: var(--brand); min-height: 1.2em; }
+.heatmap th.rowname { position: sticky; left: 0; background: var(--bg); z-index: 1; white-space: nowrap; }
+@media (max-width: 40em) {
+	main { padding: 0.7em; }
+	.heatmap th.rowname { max-width: 9em; }
+	.kpis { grid-template-columns: repeat(2, 1fr); }
+}

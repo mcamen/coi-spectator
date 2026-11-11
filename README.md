@@ -38,9 +38,9 @@ Dann `http://localhost:8080/`. Das Spiel muss laufen, die Web-API ist per Standa
 | `POLL_MS` | `2000` | Abfrageintervall des Spiels |
 | `TITLE` | `Mesonix` | Name neben dem Logo und im Tab-Titel |
 | `SCREENSHOT` | `on` | `off` blendet das Live-Bild aus |
-| `SCREENSHOT_SIZE` | `1280x720` | Größe der Screenshots |
+| `SCREENSHOT_SIZE` | `960x540` | Größe der Screenshots (rund 200 KB pro Bild) |
 | `TRUST_PROXY` | – | `1`: Client-IP aus `CF-Connecting-IP`/`X-Forwarded-For` (hinter Tunnel/Proxy) |
-| `RATE_PER_MINUTE` | `120` | Anfragen pro Client und Minute |
+| `RATE_PER_MINUTE` | `120` | Anfragen pro Client und Minute (Icons zählen nicht, Anfragen vom eigenen Rechner auch nicht) |
 | `MAX_STREAMS` | `500` | Max. gleichzeitige Live-Verbindungen |
 
 ## Sicherheit / Architektur
@@ -54,6 +54,10 @@ Dann `http://localhost:8080/`. Das Spiel muss laufen, die Web-API ist per Standa
 - Schritt-für-Schritt-Anleitung für Tailscale Funnel: [docs/tailscale.md](docs/tailscale.md).
 - Das Live-Bild zeigt, was die Spielkamera zeigt. Wer das nicht möchte: `SCREENSHOT=off`.
 - Die Rate-Limits und Verbindungslimit schützen vor Überlastung, ersetzen aber keinen DDoS-Schutz.
+  Das Limit gilt pro Zuschauer-IP. Reicht ein Tunnel die Zuschauer-IP nicht weiter, kommen alle Anfragen vom eigenen
+  Rechner und werden nicht begrenzt (sonst würden sich alle Zuschauer gegenseitig aussperren).
+- Sparsam mit Bandbreite: Antworten sind gzip-komprimiert, Live-Daten werden nur bei Änderungen gesendet, und
+  Browser-Tabs im Hintergrund fragen nichts ab.
 
 ## Struktur
 
