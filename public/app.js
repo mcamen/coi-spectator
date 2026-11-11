@@ -4,7 +4,7 @@ const $ = (selector, root = document) => root.querySelector(selector);
 const FLOW = { thisMonth: 0, lastMonth: 1, thisYear: 2, lastYear: 3, lifetime: 4 };
 const DAYS_PER_MONTH = 30, MONTHS_PER_YEAR = 12, YEARS_PER_QUARTER_CENTURY = 25;
 const ROW_NAMES = { import: 'Import', fuel: 'Treibstoff', export: 'Export', construction: 'Bau', unknown: 'Entfernte Mods' };
-const COLORS = { produced: '#6fcf7f', consumed: '#ee7a7a', quantity: '#7db4ff', stored: '#ecc45c' };
+const COLORS = { produced: '#6fcf7f', consumed: '#ee7a7a', quantity: '#fcca00', stored: '#b8b4aa' };
 
 const nf = new Intl.NumberFormat('de-DE', { maximumFractionDigits: 1 });
 function fmt(v) {
@@ -115,6 +115,14 @@ function renderCards() {
 		const net = (produced || 0) - (consumed || 0);
 		card.net.textContent = (net > 0 ? '+' : '') + fmt(net) + ' Monat';
 		card.net.className = net > 0 ? 'up' : net < 0 ? 'down' : '';
+		const shortage = shortageOf(s, state.info);
+		const show = Boolean(shortage) && shortage.level !== 'ok';
+		card.badge.hidden = !show;
+		if (show) {
+			card.badge.textContent = '⚠ ' + formatDays(shortage);
+			card.badge.className = 'badge level-' + shortage.level;
+			card.badge.title = 'Bestand reicht bei aktuellem Verbrauch noch etwa ' + formatDays(shortage);
+		}
 	});
 	updateSparks();
 }
@@ -179,7 +187,7 @@ let hmMetric = 'balance';
 let heatHistory = null;
 let heatKey = '', heatFetchedAt = 0;
 const HEAT_MONTHS = 12;
-const PALETTE = ['#7db4ff', '#6fcf7f', '#ecc45c', '#ee7a7a', '#c58cf0', '#5fd6d0', '#f09a5f', '#b0b6c0', '#e87fb4', '#a3d35f'];
+const PALETTE = ['#fcca00', '#6fcf7f', '#5fb4ff', '#ee7a7a', '#c58cf0', '#5fd6d0', '#ff9f43', '#b0b6c0', '#e87fb4', '#a3d35f'];
 
 $('#hmSwitch').onclick = (event) => {
 	if (!event.target.dataset.hm) return;
@@ -276,7 +284,9 @@ function makeCard(product) {
 	img.alt = '';
 	img.src = iconUrl(product.id);
 	img.onerror = () => img.remove();
-	top.append(img, el('span', 'name', product.name));
+	const badge = el('span', 'badge');
+	badge.hidden = true;
+	top.append(img, el('span', 'name', product.name), badge);
 	const qty = el('div', 'qty');
 	const bar = el('div', 'bar');
 	const fill = el('div');
@@ -286,7 +296,7 @@ function makeCard(product) {
 	row.append(produced, consumed, net);
 	root.append(top, qty, bar, row, spark);
 	root.onclick = () => openDetail(product.id, product.name);
-	return { root, qty, bar, fill, produced, consumed, net, spark };
+	return { root, qty, bar, fill, produced, consumed, net, spark, badge };
 }
 
 // ------------------------------------------------------------------------------------------------ tabs
@@ -479,6 +489,70 @@ function renderTop10(rows) {
 	});
 }
 
+// ------------------------------------------------------------------------------------------------ shortages (runway)
+
+// Estimates how long the stock of a product lasts at its current net rate. The rate is the monthly balance divided by
+// the elapsed days: of the running month once at least 5 days are over, else of the last month. This is an estimate,
+// production and consumption change all the time.
+const SHORTAGE_CRITICAL_DAYS = 2;
+const SHORTAGE_WARN_DAYS = 10;
+const SHORTAGE_LIST_DAYS = 30;
+const MIN_DAYS_RUNNING_MONTH = 5;
+
+function netPerDay(stats, info) {
+	if (!stats || !info) return null;
+	const day = Number(info.date.split('-')[2]);
+	const elapsed = day - 0.5;    // the current day is only partly over
+	if (elapsed >= MIN_DAYS_RUNNING_MONTH) {
+		return ((flow(stats, 'produced', 'thisMonth') || 0) - (flow(stats, 'consumed', 'thisMonth') || 0)) / elapsed;
+	}
+	return ((flow(stats, 'produced', 'lastMonth') || 0) - (flow(stats, 'consumed', 'lastMonth') || 0)) / DAYS_PER_MONTH;
+}
+
+// Returns null when the stock does not shrink. level: empty, critical, warn or ok.
+function shortageOf(stats, info) {
+	const rate = netPerDay(stats, info);
+	if (rate === null || rate >= -1e-9) return null;
+	const quantity = stats.quantity || 0;
+	const days = quantity / -rate;
+	const level = quantity <= 0 ? 'empty' : days <= SHORTAGE_CRITICAL_DAYS ? 'critical' : days <= SHORTAGE_WARN_DAYS ? 'warn' : 'ok';
+	return { days, level, rate, quantity };
+}
+
+function formatDays(shortage) {
+	if (shortage.level === 'empty') return 'leer';
+	if (shortage.days < 1) return '< 1 Tag';
+	return nf.format(shortage.days) + (shortage.days < 1.95 ? ' Tag' : ' Tage');
+}
+
+const SHORTAGE_BAR = { empty: 'badbar', critical: 'badbar', warn: 'warnbar', ok: 'goodbar' };
+
+function renderShortages(rows) {
+	const info = state && state.info;
+	const list = rows.map((r) => ({ r, s: shortageOf(allStats[r.id], info) }))
+		.filter((x) => x.s && x.s.days <= SHORTAGE_LIST_DAYS)
+		.sort((a, b) => a.s.days - b.s.days);
+	const container = $('#ovDeficit');
+	container.replaceChildren();
+	if (list.length === 0) {
+		container.append(el('p', 'note', 'Kein Material wird in den nächsten ' + SHORTAGE_LIST_DAYS + ' Tagen knapp.'));
+		return list;
+	}
+	for (const { r, s } of list.slice(0, OVERVIEW_ROWS + 2)) {
+		const row = el('div', 'row');
+		row.append(el('span', '', r.name), el('b', 'level-' + s.level, formatDays(s)));
+		row.append(el('span', 'sub', 'Bestand ' + fmt(s.quantity) + ' · ' + fmt(s.rate) + ' pro Tag'));
+		const bar = el('div', 'bar');
+		const fill = el('div', SHORTAGE_BAR[s.level]);
+		fill.style.width = Math.max(3, 100 - (Math.min(s.days, SHORTAGE_LIST_DAYS) / SHORTAGE_LIST_DAYS) * 100) + '%';
+		bar.append(fill);
+		row.append(bar);
+		row.onclick = () => openDetail(r.id, r.name);
+		container.append(row);
+	}
+	return list;
+}
+
 function renderOverview() {
 	if (!state || activeTab !== 'overview') return;
 	const info = state.info;
@@ -490,7 +564,6 @@ function renderOverview() {
 		};
 	});
 	const active = rows.filter((r) => r.produced > 0 || r.consumed > 0);
-	const deficits = rows.filter((r) => r.consumed > r.produced).sort((a, b) => (b.consumed - b.produced) - (a.consumed - a.produced));
 	const nearlyFull = rows.filter((r) => r.capacity > 0 && r.stored / r.capacity >= 0.8)
 		.sort((a, b) => b.stored / b.capacity - a.stored / a.capacity);
 
@@ -503,17 +576,15 @@ function renderOverview() {
 	}
 	kpis.append(kpi('Freigeschaltete Produkte', String(catalog.length)));
 	kpis.append(kpi('Produkte in Bewegung', String(active.length)));
-	kpis.append(kpi('Produkte im Defizit', String(deficits.length), deficits.length > 0));
+	const shortages = renderShortages(rows);
+	const urgent = shortages.filter((x) => x.s.level !== 'ok').length;
+	kpis.append(kpi('Engpässe (≤ ' + SHORTAGE_WARN_DAYS + ' Tage)', String(urgent), urgent > 0));
 	kpis.append(kpi('Lager fast voll', String(nearlyFull.length), nearlyFull.length > 0));
 
 	const byValue = (key) => rows.filter((r) => r[key] > 0).sort((a, b) => b[key] - a[key])
 		.map((r) => ({ id: r.id, name: r.name, value: r[key], text: fmt(r[key]) }));
 	fillRanking($('#ovProduced'), byValue('produced'), 'goodbar', 'Noch keine Produktion.');
 	renderTop10(rows);
-	fillRanking($('#ovDeficit'), deficits.map((r) => ({
-		id: r.id, name: r.name, value: r.consumed - r.produced, text: '−' + fmt(r.consumed - r.produced),
-		sub: 'Bestand ' + fmt(r.quantity),
-	})), 'badbar');
 	fillRanking($('#ovFull'), nearlyFull.map((r) => ({
 		id: r.id, name: r.name, value: r.stored / r.capacity, text: Math.round((r.stored / r.capacity) * 100) + ' %',
 		sub: fmt(r.stored) + ' / ' + fmt(r.capacity),
@@ -734,7 +805,7 @@ function drawChart(canvas, labels, series) {
 (async () => {
 	try {
 		const cfg = await getJson('/api/config');
-		document.title = cfg.title;
+		document.title = cfg.title + ' · Captain of Industry Spectator';
 		$('#title').textContent = cfg.title;
 		shotEnabled = cfg.screenshot;
 		$('#liveTab').hidden = !cfg.screenshot;

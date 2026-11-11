@@ -12,7 +12,7 @@ const cfg = {
 	port: Number(process.env.PORT || 8080),
 	host: process.env.HOST || '0.0.0.0',
 	pollMs: Number(process.env.POLL_MS || 2000),
-	title: process.env.TITLE || 'Captain of Industry – Spectator',
+	title: process.env.TITLE || 'Mesonix',
 	screenshot: (process.env.SCREENSHOT || 'on') !== 'off',
 	screenshotSize: process.env.SCREENSHOT_SIZE || '1280x720',
 	trustProxy: process.env.TRUST_PROXY === '1',

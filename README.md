@@ -5,14 +5,19 @@ siehe [docs/web-api.md](docs/web-api.md)). Zuschauer öffnen eine Webseite und s
 
 - Spieldatum, Geschwindigkeit, Pause
 - eine **Übersicht** (Startseite): Spielzeit, Kennzahlen sowie eine **Top 10 des Materialverbrauchs** (mit
-  Vergleich zum anderen Monat und dem Hauptverbraucher je Material) sowie Ranglisten für größte Produktion,
-  Produkte im Defizit und fast volle Lager (dieser oder letzter Monat)
-- die im Spiel **angehefteten Produkte** (Menge, Lager, Produktion/Verbrauch, Bilanz, Mini-Verlauf der letzten 12 Monate)
+  Vergleich zum anderen Monat und dem Hauptverbraucher je Material), **Engpass-Warnung** mit geschätzter
+  Reichweite des Bestands (Bestand ÷ tägliche Abnahme; kritisch ≤ 2 Tage, Warnung ≤ 10 Tage) sowie Ranglisten
+  für größte Produktion und fast volle Lager (dieser oder letzter Monat)
+- die im Spiel **angehefteten Produkte** (Menge, Lager, Produktion/Verbrauch, Bilanz, Mini-Verlauf der letzten
+  12 Monate, Warn-Badge bei drohendem Engpass)
 - **Verläufe:** Heatmap der letzten 12 Monate (Bilanz, Produktion oder Verbrauch der 20 aktivsten Produkte) und
   ein Liniendiagramm des Bestandsverlaufs der angehefteten Produkte
 - Detailansicht je Produkt: Verlaufsdiagramme (Tage/Monate/Jahre/25 Jahre), Herkunft und Verwendung
 - Tabelle aller freigeschalteten Produkte (suchen, sortieren)
 - Live-Bild (Screenshot der Spielkamera, alle ~8 s)
+
+Optik: Gelb/Schwarz und Logo des Twitch-Kanals [mesonix](https://www.twitch.tv/mesonix) (`public/assets/mesonix-logo.png`,
+Farben `--brand` in `public/style.css`). Für einen anderen Kanal Logo und Farben dort austauschen.
 
 Tipp: Der Streamer steuert über das **Anheften im Spiel**, was zuerst angezeigt wird.
 
@@ -31,7 +36,7 @@ Dann `http://localhost:8080/`. Das Spiel muss laufen, die Web-API ist per Standa
 | `GAME_URL` | `http://127.0.0.1:3073` | Adresse der Spiel-API |
 | `PORT` / `HOST` | `8080` / `0.0.0.0` | Wo das Dashboard lauscht |
 | `POLL_MS` | `2000` | Abfrageintervall des Spiels |
-| `TITLE` | `Captain of Industry – Spectator` | Seitentitel |
+| `TITLE` | `Mesonix` | Name neben dem Logo und im Tab-Titel |
 | `SCREENSHOT` | `on` | `off` blendet das Live-Bild aus |
 | `SCREENSHOT_SIZE` | `1280x720` | Größe der Screenshots |
 | `TRUST_PROXY` | – | `1`: Client-IP aus `CF-Connecting-IP`/`X-Forwarded-For` (hinter Tunnel/Proxy) |

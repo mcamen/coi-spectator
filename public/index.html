@@ -4,12 +4,17 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Captain of Industry – Spectator</title>
+<link rel="icon" type="image/png" href="assets/mesonix-logo.png">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
 <header>
-	<h1 id="title">Captain of Industry</h1>
+	<a class="brand" href="https://www.twitch.tv/mesonix" target="_blank" rel="noopener" title="Mesonix auf Twitch">
+		<img src="assets/mesonix-logo.png" alt="Mesonix Logo">
+		<h1><span id="title">Mesonix</span><small>Captain of Industry · Spectator</small></h1>
+	</a>
 	<div class="status">
+		<a class="twitch" href="https://www.twitch.tv/mesonix" target="_blank" rel="noopener">Auf Twitch ansehen</a>
 		<span id="date" class="pill" title="Spieldatum (Jahr-Monat-Tag)">–</span>
 		<span id="speed" class="pill">–</span>
 		<span id="conn" class="pill off"><i></i><span>verbinde…</span></span>
@@ -38,7 +43,11 @@
 				<div class="legend"><span><i style="background:var(--bad)"></i>gewählter Zeitraum</span><span><i style="background:var(--muted)"></i>Vergleich: <b id="ovCompareName">letzter Monat</b></span><span>Der laufende Monat ist noch nicht abgeschlossen. Mengen in Spieleinheiten, Flüssigkeiten und Stückgut gemischt.</span></div>
 			</div>
 			<div class="panel"><h3>Größte Produktion</h3><div id="ovProduced"></div></div>
-			<div class="panel"><h3>Defizit (Verbrauch &gt; Produktion)</h3><div id="ovDeficit"></div></div>
+			<div class="panel">
+				<h3>Engpässe: Wie lange reicht der Bestand?</h3>
+				<div id="ovDeficit"></div>
+				<p class="note">Schätzung: Bestand ÷ tägliche Abnahme (Bilanz des laufenden Monats ab Tag 6, davor des letzten Monats). Unabhängig von der Zeitraum-Auswahl.</p>
+			</div>
 			<div class="panel"><h3>Lager fast voll (ab 80 %)</h3><div id="ovFull"></div></div>
 		</div>
 		<p class="note">Klick auf ein Produkt zeigt Verlauf und Herkunft.</p>

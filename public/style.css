@@ -1,11 +1,19 @@
 :root {
-	--bg: #1b1d21; --panel: #25282e; --line: #383c44; --text: #e4e6ea; --muted: #8b919b;
-	--accent: #7db4ff; --good: #6fcf7f; --bad: #ee7a7a; --warn: #ecc45c;
+	/* Mesonix brand: yellow #fcca00 and black, taken from the channel logo. */
+	--brand: #fcca00; --on-brand: #000;
+	--bg: #0e0e0e; --panel: #1a1a19; --line: #343129; --text: #ececec; --muted: #94918a;
+	--accent: var(--brand); --good: #6fcf7f; --bad: #ee7a7a; --warn: #ff9f43;
 }
 * { box-sizing: border-box; }
 body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.4 system-ui, sans-serif; }
 header { display: flex; flex-wrap: wrap; gap: 0.5em 1em; align-items: center; justify-content: space-between; padding: 0.8em 1em; border-bottom: 1px solid var(--line); }
+header { border-bottom: 3px solid var(--brand); background: #000; }
+.brand { display: flex; align-items: center; gap: 0.7em; color: inherit; text-decoration: none; }
+.brand img { width: 44px; height: 44px; border-radius: 50%; }
 h1 { margin: 0; font-size: 1.2em; }
+h1 small { display: block; font-size: 0.65em; font-weight: 400; color: var(--brand); letter-spacing: 0.04em; }
+.twitch { background: var(--brand); color: var(--on-brand); font-weight: 600; text-decoration: none; border-radius: 1em; padding: 0.15em 0.9em; font-size: 0.9em; }
+.twitch:hover { filter: brightness(1.1); }
 .status { display: flex; gap: 0.5em; flex-wrap: wrap; }
 .pill { background: var(--panel); border: 1px solid var(--line); border-radius: 1em; padding: 0.15em 0.8em; font-size: 0.9em; }
 .pill i { display: inline-block; width: 0.6em; height: 0.6em; border-radius: 50%; background: var(--good); margin-right: 0.4em; }
@@ -104,3 +112,8 @@ canvas { width: 100%; height: 200px; display: block; }
 .t10num span { color: var(--muted); font-size: 0.85em; }
 .t10main { grid-column: 1 / -1; color: var(--muted); font-size: 0.8em; padding-left: 1.9em; }
 @media (max-width: 40em) { .t10 { grid-template-columns: 1fr auto; } .t10bars { grid-column: 1 / -1; } }
+
+.level-empty, .level-critical { color: var(--bad); }
+.level-warn { color: var(--warn); }
+.badge { margin-left: auto; font-size: 0.8em; font-weight: 600; border: 1px solid currentColor; border-radius: 1em; padding: 0 0.6em; white-space: nowrap; }
+.badge[hidden] { display: none; }
