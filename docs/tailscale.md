@@ -73,6 +73,19 @@ Erklärung:
 
 Lokal testen: <http://localhost:8080/>
 
+## Kurzweg: `start.bat`
+
+`start.bat` erledigt die Schritte 4, 5 und 7 selbst: Es schaltet den Funnel ein (`tailscale funnel --bg`), startet
+den Server mit `HOST=127.0.0.1` und `TRUST_PROXY=1` und schaltet den Funnel nach dem Beenden wieder aus.
+
+- Beenden mit **Strg+C**, dann die Frage „Batchvorgang abbrechen (J/N)?" mit **N** beantworten. Nur dann läuft das
+  Skript weiter und schaltet den Funnel aus.
+- Wird das Fenster über das X geschlossen, bleibt der Funnel an. Dann von Hand `tailscale funnel reset` ausführen
+  oder `start.bat` erneut starten und sauber beenden.
+- `set FUNNEL=off` in der Datei startet das Dashboard nur lokal.
+
+Die Schritte 1 bis 3 (Installation, Name, Freischaltung) sind einmalig trotzdem nötig.
+
 ## 5. Funnel starten
 
 Im Vordergrund (läuft, solange das Fenster offen ist):
