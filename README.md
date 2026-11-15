@@ -42,6 +42,8 @@ Dann `http://localhost:8080/`. Das Spiel muss laufen, die Web-API ist per Standa
 | `TRUST_PROXY` | – | `1`: Client-IP aus `CF-Connecting-IP`/`X-Forwarded-For` (hinter Tunnel/Proxy) |
 | `RATE_PER_MINUTE` | `120` | Anfragen pro Client und Minute (Icons zählen nicht, Anfragen vom eigenen Rechner auch nicht) |
 | `MAX_STREAMS` | `500` | Max. gleichzeitige Live-Verbindungen |
+| `FUNNEL` | `off` | `on`: Tailscale Funnel (öffentlich), `serve`: nur im eigenen Tailnet. Läuft als Kindprozess und endet immer mit dem Server. `start.bat` setzt `on`. |
+| `FUNNEL_HTTPS` | `443` | Öffentlicher Port des Funnels (443, 8443 oder 10000) |
 
 ## Sicherheit / Architektur
 

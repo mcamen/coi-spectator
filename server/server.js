@@ -19,6 +19,9 @@ const cfg = {
 	trustProxy: process.env.TRUST_PROXY === '1',
 	maxStreams: Number(process.env.MAX_STREAMS || 500),
 	ratePerMinute: Number(process.env.RATE_PER_MINUTE || 120),
+	// off, on (public on the internet) or serve (only inside the own tailnet). See startFunnel.
+	funnel: (process.env.FUNNEL || 'off').toLowerCase(),
+	funnelHttps: Number(process.env.FUNNEL_HTTPS || 443),
 };
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -372,7 +375,84 @@ const server = http.createServer(async (req, res) => {
 	}
 });
 
+// ---------------------------------------------------------------------------------------------------------------
+// Tailscale Funnel, owned by this process so it can never outlive the server.
+//
+// The funnel runs in the foreground mode of the tailscale CLI as a child of this process. Tailscale keeps such a
+// share only while that CLI process lives, nothing is stored. The child ends when this process ends, however that
+// happens: Ctrl+C, a closed console window, a crash, or a hard kill (on Windows node puts its children in a job
+// that the system closes together with node). A reboot ends it as well. The --bg mode is not used, because it
+// stores the funnel in Tailscale until someone turns it off.
+
+const { spawn, spawnSync } = require('child_process');
+let funnelChild = null;
+
+function tailscaleExe() {
+	const inProgramFiles = path.join(process.env.ProgramFiles || 'C:\\Program Files', 'Tailscale', 'tailscale.exe');
+	return fs.existsSync(inProgramFiles) ? inProgramFiles : 'tailscale';
+}
+
+function startFunnel() {
+	if (cfg.funnel !== 'on' && cfg.funnel !== 'serve') {
+		return;
+	}
+	const exe = tailscaleExe();
+	const mode = cfg.funnel === 'on' ? 'funnel' : 'serve';
+	// Removes a share that an earlier version of the start script stored with --bg. It would stay on otherwise.
+	spawnSync(exe, [mode, '--https=' + cfg.funnelHttps, 'off'], { windowsHide: true, timeout: 10000 });
+
+	const child = spawn(exe, [mode, '--https=' + cfg.funnelHttps, 'http://127.0.0.1:' + cfg.port], { stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
+	funnelChild = child;
+	const print = (data) => {
+		for (const line of String(data).split(/\r?\n/)) {
+			if (line.trim() && !line.includes('Ctrl+C')) {
+				console.log('[funnel] ' + line);
+			}
+		}
+	};
+	child.stdout.on('data', print);
+	child.stderr.on('data', print);
+	child.on('error', (e) => {
+		funnelChild = null;
+		console.warn('[funnel] Tailscale konnte nicht gestartet werden (' + e.message + '). Das Dashboard läuft nur lokal.');
+	});
+	child.on('exit', (code) => {
+		if (funnelChild === child) {
+			funnelChild = null;
+			console.warn('[funnel] Der Funnel wurde beendet (Code ' + code + '). Das Dashboard ist nicht mehr von außen erreichbar.');
+		}
+	});
+}
+
+function stopFunnel() {
+	if (funnelChild) {
+		const child = funnelChild;
+		funnelChild = null;
+		child.kill();
+		console.log('[funnel] Der Funnel ist aus.');
+	}
+}
+
+process.on('exit', stopFunnel);
+for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP', 'SIGBREAK']) {
+	process.on(signal, () => {
+		stopFunnel();
+		process.exit(0);
+	});
+}
+process.on('uncaughtException', (e) => {
+	console.error(e);
+	stopFunnel();
+	process.exit(1);
+});
+
+server.on('error', (e) => {
+	console.error('Der Server konnte nicht starten: ' + e.message);
+	process.exit(1);
+});
+
 server.listen(cfg.port, cfg.host, () => {
 	console.log('Spectator dashboard: http://localhost:' + cfg.port + '/  (game: ' + cfg.game + ')');
 	poll();
+	startFunnel();   // only once the port is ours, never in front of another program
 });

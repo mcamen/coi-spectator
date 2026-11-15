@@ -75,14 +75,28 @@ Lokal testen: <http://localhost:8080/>
 
 ## Kurzweg: `start.bat`
 
-`start.bat` erledigt die Schritte 4, 5 und 7 selbst: Es schaltet den Funnel ein (`tailscale funnel --bg`), startet
-den Server mit `HOST=127.0.0.1` und `TRUST_PROXY=1` und schaltet den Funnel nach dem Beenden wieder aus.
+`start.bat` erledigt die Schritte 4, 5 und 7 selbst: Es startet den Server mit `HOST=127.0.0.1`, `TRUST_PROXY=1`
+und `FUNNEL=on`. Der Server startet den Funnel dann selbst und zeigt die öffentliche Adresse im Fenster an.
 
-- Beenden mit **Strg+C**, dann die Frage „Batchvorgang abbrechen (J/N)?" mit **N** beantworten. Nur dann läuft das
-  Skript weiter und schaltet den Funnel aus.
-- Wird das Fenster über das X geschlossen, bleibt der Funnel an. Dann von Hand `tailscale funnel reset` ausführen
-  oder `start.bat` erneut starten und sauber beenden.
-- `set FUNNEL=off` in der Datei startet das Dashboard nur lokal.
+**Der Funnel endet immer zusammen mit dem Server.** Er läuft als Kindprozess des Servers im Vordergrund-Modus von
+Tailscale; Tailscale speichert dabei nichts dauerhaft. Das gilt bei:
+
+- Strg+C oder Schließen des Fensters über das X,
+- einem Absturz oder hartem Beenden des Servers (z. B. über den Task-Manager),
+- Abmelden, Herunterfahren und Neustart des Rechners.
+
+Zusätzlich räumt der Server beim Start und `start.bat` nach dem Beenden eine eventuell dauerhaft gespeicherte
+Freigabe auf diesem Port ab (Überbleibsel von `tailscale funnel --bg`).
+
+Einstellungen in `start.bat`:
+
+- `set FUNNEL=on` – öffentlich im Internet (Standard)
+- `set FUNNEL=serve` – nur für Geräte im eigenen Tailnet, gut zum Testen
+- `set FUNNEL=off` – nur lokal, Tailscale wird nicht angefasst
+- `set FUNNEL_HTTPS=443` – öffentlicher Port (443, 8443 oder 10000)
+
+Wer den Funnel wie in Schritt 5 von Hand mit `--bg` startet, muss ihn auch von Hand wieder ausschalten: Diese
+Variante bleibt gespeichert und überlebt sogar einen Neustart.
 
 Die Schritte 1 bis 3 (Installation, Name, Freischaltung) sind einmalig trotzdem nötig.
 
