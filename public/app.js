@@ -85,6 +85,7 @@ function render() {
 		loadCatalog();
 	}
 	setConnection(state.online, state.online ? 'live' : state.error);
+	if (state.online) $('#lastData').textContent = new Date().toLocaleTimeString('de-DE');
 	if (info) {
 		$('#date').textContent = 'Jahr ' + info.date.split('-')[0] + ' · Monat ' + info.date.split('-')[1] + ' · Tag ' + info.date.split('-')[2];
 		const speed = $('#speed');
@@ -810,9 +811,9 @@ function drawChart(canvas, labels, series) {
 	const x = (i) => left + (n > 1 ? (i / (n - 1)) * (width - left - right) : (width - left - right) / 2);
 	const y = (v) => top + (1 - (v - min) / (max - min)) * (height - top - bottom);
 
-	ctx.font = '11px system-ui, sans-serif';
-	ctx.fillStyle = '#94918a';
-	ctx.strokeStyle = '#343129';
+	ctx.font = '11px ui-monospace, "Cascadia Mono", Consolas, monospace';
+	ctx.fillStyle = '#868b88';
+	ctx.strokeStyle = '#2a2d2c';
 	ctx.lineWidth = 1;
 	ctx.textAlign = 'right';
 	for (let i = 0; i <= 4; i++) {

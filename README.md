@@ -16,7 +16,7 @@ siehe [docs/web-api.md](docs/web-api.md)). Zuschauer öffnen eine Webseite und s
 - Tabelle aller freigeschalteten Produkte (suchen, sortieren)
 - Live-Bild (Screenshot der Spielkamera, alle ~8 s)
 
-Optik: Gelb/Schwarz und Logo des Twitch-Kanals [mesonix](https://www.twitch.tv/mesonix) (`public/assets/mesonix-logo.png`,
+Optik: Leitstand-Look (Instrumententafeln, Monospace-Anzeigen, Signallampen) in Gelb/Schwarz mit Logo des Twitch-Kanals [mesonix](https://www.twitch.tv/mesonix) (`public/assets/mesonix-logo.png`,
 Farben `--brand` in `public/style.css`). Für einen anderen Kanal Logo und Farben dort austauschen.
 
 Tipp: Der Streamer steuert über das **Anheften im Spiel**, was zuerst angezeigt wird.
@@ -63,4 +63,6 @@ Dann `http://localhost:8080/`. Das Spiel muss laufen, die Web-API ist per Standa
 
 - `server/server.js` – Proxy, Cache, SSE, statische Dateien
 - `public/` – Frontend (Vanilla JS, keine Build-Schritte)
+- `tools/mock-game.js` – Ersatz für die Spiel-API mit erfundenen Daten, um ohne laufendes Spiel am Dashboard zu
+  arbeiten (`node tools/mock-game.js`, dann den Server mit `GAME_URL=http://127.0.0.1:3999` starten)
 - `docs/` – Erkenntnisse zum Web-API, Rohdaten in `docs/raw/`
