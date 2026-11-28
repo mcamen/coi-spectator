@@ -555,12 +555,47 @@ function tailscaleExe() {
 	return fs.existsSync(inProgramFiles) ? inProgramFiles : 'tailscale';
 }
 
+const FUNNEL_RETRY_MS = 30000;
+let funnelRetry = null;
+let funnelWaitingSaid = false;
+let shuttingDown = false;
+
+// Running, or Stopped/NeedsLogin/… when Tailscale is disconnected. Null when the CLI could not tell.
+function tailscaleState(exe) {
+	const r = spawnSync(exe, ['status', '--json'], { windowsHide: true, timeout: 10000, encoding: 'utf8' });
+	try {
+		return JSON.parse(r.stdout).BackendState || null;
+	} catch (e) {
+		return null;
+	}
+}
+
+function retryFunnel() {
+	if (shuttingDown || funnelRetry) return;
+	funnelRetry = setTimeout(() => {
+		funnelRetry = null;
+		startFunnel();
+	}, FUNNEL_RETRY_MS);
+	funnelRetry.unref();
+}
+
+// Starts the funnel and keeps it up: when Tailscale is disconnected or the funnel ends, it tries again every
+// 30 seconds, so connecting Tailscale later is enough.
 function startFunnel() {
 	if (cfg.funnel !== 'on' && cfg.funnel !== 'serve') {
 		return;
 	}
 	const exe = tailscaleExe();
 	const mode = cfg.funnel === 'on' ? 'funnel' : 'serve';
+	const backend = tailscaleState(exe);
+	if (backend && backend !== 'Running') {
+		if (!funnelWaitingSaid) {
+			console.warn('[funnel] Tailscale ist nicht verbunden (' + backend + '). Bitte Tailscale verbinden, der Funnel startet dann von selbst.');
+			funnelWaitingSaid = true;
+		}
+		return retryFunnel();
+	}
+	funnelWaitingSaid = false;
 	// Removes a share that an earlier version of the start script stored with --bg. It would stay on otherwise.
 	spawnSync(exe, [mode, '--https=' + cfg.funnelHttps, 'off'], { windowsHide: true, timeout: 10000 });
 
@@ -582,12 +617,15 @@ function startFunnel() {
 	child.on('exit', (code) => {
 		if (funnelChild === child) {
 			funnelChild = null;
-			console.warn('[funnel] Der Funnel wurde beendet (Code ' + code + '). Das Dashboard ist nicht mehr von außen erreichbar.');
+			console.warn('[funnel] Der Funnel wurde beendet (Code ' + code + '). Das Dashboard ist nicht mehr von außen erreichbar. Neuer Versuch in 30 Sekunden.');
+			retryFunnel();
 		}
 	});
 }
 
 function stopFunnel() {
+	shuttingDown = true;
+	clearTimeout(funnelRetry);
 	if (funnelChild) {
 		const child = funnelChild;
 		funnelChild = null;

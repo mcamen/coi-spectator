@@ -29,6 +29,8 @@ function dayOfMonth(date) {
 // Same estimate as the shortage panel of the page: stock divided by the daily net decrease.
 function runway(stats, date) {
 	if (!stats || !stats.produced || !stats.consumed) return null;
+	// Made and used right away without a storage (steam, molten metal, exhaust): no stock to run out of.
+	if (stats.storageCapacity === 0 && (stats.produced[0] > 0 || stats.produced[1] > 0)) return null;
 	const elapsed = dayOfMonth(date) - 0.5;
 	const rate = elapsed >= MIN_DAYS_RUNNING_MONTH
 		? (stats.produced[0] - stats.consumed[0]) / elapsed

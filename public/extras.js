@@ -154,7 +154,8 @@ function renderPollution() {
 		top.append(value);
 		item.append(top);
 		const sub = el('div', 'sub');
-		sub.textContent = 'Ausstoß letzter Monat' + (change === null ? '' : ' · ' + (change > 0 ? '▲ +' : '▼ ') + Math.round(change * 100) + ' % zum Vormonat');
+		const percent = change === null ? null : Math.round(change * 100);
+		sub.textContent = 'Ausstoß letzter Monat' + (percent === null ? '' : ' · ' + (percent > 0 ? '▲ +' + percent : percent < 0 ? '▼ ' + percent : '± 0') + ' % zum Vormonat');
 		sub.className = 'sub ' + (change > 0.02 ? 'down' : change < -0.02 ? 'up' : '');
 		item.append(sub);
 		if (before && before.length > 2) {

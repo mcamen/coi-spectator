@@ -578,8 +578,15 @@ function netPerDay(stats, info) {
 	return ((flow(stats, 'produced', 'lastMonth') || 0) - (flow(stats, 'consumed', 'lastMonth') || 0)) / DAYS_PER_MONTH;
 }
 
+// Products that are made and used right away without a storage, like steam, molten metal or exhaust. Their "stock" is
+// only what sits in pipes and machines, so a runway would be meaningless.
+function isPassThrough(stats) {
+	return stats.storageCapacity === 0 && ((stats.produced && (stats.produced[0] > 0 || stats.produced[1] > 0)) || false);
+}
+
 // Returns null when the stock does not shrink. level: empty, critical, warn or ok.
 function shortageOf(stats, info) {
+	if (!stats || isPassThrough(stats)) return null;
 	const rate = netPerDay(stats, info);
 	if (rate === null || rate >= -1e-9) return null;
 	const quantity = stats.quantity || 0;

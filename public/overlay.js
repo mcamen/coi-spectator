@@ -34,6 +34,7 @@ function el(tag, className, text) {
 // Same estimate as the dashboard: stock divided by the daily net decrease.
 function shortage(s, date) {
 	if (!s || !s.produced) return null;
+	if (s.storageCapacity === 0 && (s.produced[0] > 0 || s.produced[1] > 0)) return null;   // steam and the like
 	const day = Number(String(date).split('-')[2]) - 0.5;
 	const rate = day >= 5 ? (s.produced[0] - s.consumed[0]) / day : (s.produced[1] - s.consumed[1]) / 30;
 	if (!(rate < -1e-9)) return null;
