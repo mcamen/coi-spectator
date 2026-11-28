@@ -59,19 +59,14 @@ const rows = new Map();
 
 function render() {
 	const info = state.info;
-	$('olamp').classList.toggle('off', !state.online);
-	if (info) {
-		const [y, m, d] = info.date.split('-');
-		$('odate').textContent = 'J' + y + ' M' + m + ' T' + d;
-		$('ospeed').textContent = info.isPaused ? 'PAUSE' : info.speed + '×';
-		$('ospeed').classList.toggle('paused', info.isPaused);
-		if (info.sessionId !== sessionId) {
-			sessionId = info.sessionId;
-			rows.clear();
-			$('oproducts').replaceChildren();
-		}
+	// Without the header there is no lamp any more: a lost connection dims the whole overlay instead.
+	$('overlay').classList.toggle('offline', !state.online);
+	if (mode !== 'pinned') return;   // the product list only exists in this mode
+	if (info && info.sessionId !== sessionId) {
+		sessionId = info.sessionId;
+		rows.clear();
+		$('oproducts').replaceChildren();
 	}
-	if (mode !== 'pinned') return;
 	const byId = new Map(state.pinned.map((p) => [p.id, p]));
 	const ids = (fixedIds.length ? fixedIds : state.pinned.map((p) => p.id)).filter((id) => byId.has(id) || state.stats[id]).slice(0, count);
 	const box = $('oproducts');
@@ -224,7 +219,7 @@ function connect() {
 	source.addEventListener('log', (event) => onLog(JSON.parse(event.data)));
 	source.addEventListener('anomalies', (event) => renderAnomalies(JSON.parse(event.data)));
 	source.onerror = () => {
-		$('olamp').classList.add('off');
+		$('overlay').classList.add('offline');
 		if (source.readyState === EventSource.CLOSED) setTimeout(connect, 10000);
 	};
 }

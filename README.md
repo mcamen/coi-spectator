@@ -99,7 +99,8 @@ In OBS eine **Browser-Quelle** mit `http://localhost:8080/overlay.html` anlegen,
 Die Größe ist fest: Das Overlay füllt genau die Breite und Höhe der Browser-Quelle (z. B. 420 × 280) und ändert sich
 nicht mit dem Inhalt. Zeilen haben eine feste Höhe, zu lange Texte enden mit „…“, was nicht passt, wird abgeschnitten.
 Für drei Auffälligkeiten mit Kopfzeile und Laufschrift reichen etwa 420 × 280 Pixel.
-Es zeigt Datum, Geschwindigkeit, die wichtigsten Auffälligkeiten und das jeweils neueste Ereignis als Laufschrift.
+Es zeigt die wichtigsten Auffälligkeiten und das jeweils neueste Ereignis als Laufschrift, ohne Kopfzeile. Ist die
+Verbindung zum Spiel weg, wird das ganze Overlay blass.
 Jede Auffälligkeit hat drei Zeilen: was passiert ist („Kohle: Produktion −83 %“), die Ursache in Kurzform
 („Ursache: Mine liefert weniger · 3 Produkte“) und den Weg von der Ursache zum Symptom („→ Kohle → Hochofen −36 % →
 Eisen → Sauerstoffofen −33 % → Stahl“), ohne zu wiederholen, was die Ursachenzeile schon sagt. Lange Ketten nutzen
