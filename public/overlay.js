@@ -11,6 +11,11 @@ const anomalyCount = params.has('anomalies') ? Number(params.get('anomalies')) :
 document.getElementById(mode === 'pinned' ? 'oanomalies' : 'oproducts').remove();
 const scale = Number(params.get('scale')) || 1;
 document.documentElement.style.setProperty('--scale', scale);
+// Fixed size in pixels from the address; without it the overlay fills the browser source exactly.
+for (const side of ['width', 'height']) {
+	const px = Number(params.get(side));
+	if (px > 0) document.getElementById('overlay').style[side] = px + 'px';
+}
 if (params.get('layout') === 'row') document.body.classList.add('layout-row');
 if (!showTicker) document.getElementById('oticker').remove();
 

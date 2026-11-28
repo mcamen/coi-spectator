@@ -96,6 +96,9 @@ Ereignisprotokoll, behobene ebenso.
 ## OBS-Overlay
 
 In OBS eine **Browser-Quelle** mit `http://localhost:8080/overlay.html` anlegen, Hintergrund bleibt transparent.
+Die Größe ist fest: Das Overlay füllt genau die Breite und Höhe der Browser-Quelle (z. B. 420 × 280) und ändert sich
+nicht mit dem Inhalt. Zeilen haben eine feste Höhe, zu lange Texte enden mit „…“, was nicht passt, wird abgeschnitten.
+Für drei Auffälligkeiten mit Kopfzeile und Laufschrift reichen etwa 420 × 280 Pixel.
 Es zeigt Datum, Geschwindigkeit, die wichtigsten Auffälligkeiten mit Ursache und das jeweils neueste Ereignis als
 Laufschrift. Optionen in der Adresse, z. B. `overlay.html?anomalies=2&scale=1.2`:
 
@@ -107,7 +110,8 @@ Laufschrift. Optionen in der Adresse, z. B. `overlay.html?anomalies=2&scale=1.2`
 | `ids=Product_Iron,Product_Steel` | diese Produkte, schaltet auf `mode=pinned` |
 | `ticker=0` | Ereignis-Laufschrift ausblenden |
 | `layout=row` | Produkte nebeneinander statt untereinander |
-| `scale=1.25` | alles größer oder kleiner |
+| `scale=1.25` | Schrift größer oder kleiner, die Box behält ihre Größe |
+| `width=420&height=280` | feste Größe in Pixeln statt der Größe der Browser-Quelle |
 
 ## Sicherheit / Architektur
 

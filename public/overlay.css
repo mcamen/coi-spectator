@@ -3,12 +3,16 @@
 	--mono: ui-monospace, "Cascadia Mono", "Consolas", "SF Mono", "Menlo", monospace;
 	--scale: 1;
 }
-html, body { margin: 0; background: transparent; overflow: hidden; }
-body { font: calc(16px * var(--scale)) / 1.3 system-ui, sans-serif; color: var(--text); padding: 8px; }
-.overlay { display: inline-flex; flex-direction: column; min-width: 18em; max-width: 100%; background: rgba(8, 9, 10, 0.82);
-	border: 1px solid rgba(252, 202, 0, 0.35); border-top: 2px solid var(--brand); box-shadow: 0 4px 18px rgba(0, 0, 0, 0.5); }
+/* The box has a fixed size: it fills the OBS browser source (or width/height from the address) and never grows or
+   shrinks with its content. Rows have a fixed height, long texts end in "…", what does not fit is cut off. */
+* { box-sizing: border-box; }
+html, body { margin: 0; width: 100%; height: 100%; background: transparent; overflow: hidden; }
+body { font: calc(16px * var(--scale)) / 1.3 system-ui, sans-serif; color: var(--text); }
+.overlay { display: flex; flex-direction: column; width: 100%; height: 100%; overflow: hidden; background: rgba(8, 9, 10, 0.82);
+	border: 1px solid rgba(252, 202, 0, 0.35); border-top: 2px solid var(--brand); }
+.overlay > * { flex: none; min-width: 0; }
 
-.ohead { display: flex; align-items: center; gap: 0.6em; padding: 0.4em 0.7em; background: rgba(0, 0, 0, 0.55); font-family: var(--mono); letter-spacing: 0.1em; }
+.ohead { display: flex; align-items: center; gap: 0.6em; height: 2.4em; white-space: nowrap; overflow: hidden; padding: 0 0.7em; background: rgba(0, 0, 0, 0.55); font-family: var(--mono); letter-spacing: 0.1em; }
 .ohead img { width: 1.6em; height: 1.6em; border-radius: 50%; }
 .otitle { font-weight: 700; color: var(--brand); }
 .odate { color: var(--brand); text-shadow: 0 0 8px rgba(252, 202, 0, 0.35); }
@@ -17,10 +21,12 @@ body { font: calc(16px * var(--scale)) / 1.3 system-ui, sans-serif; color: var(-
 .olamp { width: 0.6em; height: 0.6em; margin-left: auto; border-radius: 50%; background: var(--good); box-shadow: 0 0 6px 1px var(--good); }
 .olamp.off { background: var(--bad); box-shadow: 0 0 6px 1px var(--bad); animation: blink 1s steps(2, jump-none) infinite; }
 
+.overlay > .oproducts, .overlay > .oanomalies { flex: 1 1 0; min-height: 0; overflow: hidden; }
 .oproducts { display: flex; flex-direction: column; }
-.layout-row .oproducts { flex-direction: row; flex-wrap: wrap; }
-.oprod { display: grid; grid-template-columns: 1.5em minmax(0, 1fr) auto; gap: 0 0.55em; align-items: center; padding: 0.3em 0.7em;
-	border-top: 1px solid rgba(255, 255, 255, 0.07); }
+.layout-row .oproducts { flex-direction: row; flex-wrap: wrap; align-content: flex-start; }
+.oprod { flex: none; display: grid; grid-template-columns: 1.5em minmax(0, 1fr) auto; gap: 0 0.55em; align-items: center; height: 2.9em; padding: 0 0.7em;
+	border-top: 1px solid rgba(255, 255, 255, 0.07); overflow: hidden; }
+.layout-row .oprod { flex: 1 1 11em; max-width: 50%; }
 .layout-row .oprod { border-top: 0; border-left: 1px solid rgba(255, 255, 255, 0.07); }
 .oprod img { width: 1.5em; height: 1.5em; grid-row: span 2; }
 .oprod .oname { font-size: 0.78em; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -31,7 +37,7 @@ body { font: calc(16px * var(--scale)) / 1.3 system-ui, sans-serif; color: var(-
 .level-warn { color: var(--warn); }
 .level-critical, .level-empty { color: var(--bad); animation: blink 1s steps(2, jump-none) infinite; }
 
-.oticker { overflow: hidden; white-space: nowrap; padding: 0.35em 0.7em; border-top: 1px solid rgba(252, 202, 0, 0.25); font-family: var(--mono); font-size: 0.82em; min-height: 1.3em; }
+.oticker { overflow: hidden; white-space: nowrap; height: 2.1em; line-height: 2.1em; padding: 0 0.7em; border-top: 1px solid rgba(252, 202, 0, 0.25); font-family: var(--mono); font-size: 0.82em; }
 .oticker span { display: inline-block; }
 .oticker.fresh span { animation: flash 1.2s ease-out 2; }
 .oticker .lvl { font-weight: 700; margin-right: 0.6em; letter-spacing: 0.08em; }
@@ -42,9 +48,12 @@ body { font: calc(16px * var(--scale)) / 1.3 system-ui, sans-serif; color: var(-
 @keyframes flash { 0% { background: rgba(252, 202, 0, 0.35); } 100% { background: transparent; } }
 @keyframes marquee { to { transform: translateX(-100%); } }
 
-.oanomalies { display: flex; flex-direction: column; max-width: 26em; }
-.oanom { display: grid; grid-template-columns: 0.7em minmax(0, 1fr); gap: 0 0.6em; align-items: start; padding: 0.4em 0.7em; border-top: 1px solid rgba(255, 255, 255, 0.07); }
-.olamp-s { width: 0.6em; height: 0.6em; margin-top: 0.4em; border-radius: 50%; background: var(--muted); }
+.oanomalies { display: flex; flex-direction: column; }
+.oanom { flex: none; display: grid; grid-template-columns: 0.7em minmax(0, 1fr); gap: 0 0.6em; align-items: center; height: 3.1em; padding: 0 0.7em;
+	border-top: 1px solid rgba(255, 255, 255, 0.07); overflow: hidden; }
+.oanom .otext { min-width: 0; }
+.oanom .ohl, .oanom .ocause { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.olamp-s { width: 0.6em; height: 0.6em; border-radius: 50%; background: var(--muted); }
 .oanom.lvl-bad .olamp-s { background: var(--bad); box-shadow: 0 0 6px 1px var(--bad); animation: blink 1s steps(2, jump-none) infinite; }
 .oanom.lvl-warn .olamp-s { background: var(--warn); box-shadow: 0 0 6px 1px var(--warn); }
 .oanom.lvl-good .olamp-s { background: var(--good); box-shadow: 0 0 6px 1px var(--good); }
