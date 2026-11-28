@@ -108,11 +108,62 @@ function render() {
 }
 
 // Anomalies: lamp, what happened and the cause, for the most important ones.
-function renderAnomalies(data) {
+// The overlay changes its rows at most once per hold time (60 s, `hold` in the address). Findings that are shown
+// keep their row while they last, a freed row takes the next finding, and only a more severe new finding may push a
+// milder one out. The server already sends calmly; this keeps a fast factory from reshuffling the stream picture.
+const HOLD_MS = (params.has('hold') ? Number(params.get('hold')) : 60) * 1000;
+const RANK = { bad: 3, warn: 2, info: 1 };
+let shownKeys = [];
+let pendingAnomalies = null;
+let appliedAt = 0;
+
+function onAnomalies(data) {
+	pendingAnomalies = data;
+	// The first list, and the change from "nothing" to "something", show at once.
+	if (appliedAt === 0 || shownKeys.length === 0 || Date.now() - appliedAt >= HOLD_MS) applyAnomalies();
+}
+
+setInterval(() => {
+	if (pendingAnomalies && Date.now() - appliedAt >= HOLD_MS) applyAnomalies();
+}, 2000);
+
+// Picks the findings for the rows: the shown ones stay where they are, free rows are filled in the server's order.
+function pickRows(groups, keys, count) {
+	const byKey = new Map(groups.map((g) => [g.rootKey, g]));
+	const rows = keys.map((k) => byKey.get(k) || null);
+	const rest = groups.filter((g) => !keys.includes(g.rootKey));
+	for (const g of rest) {
+		const free = rows.indexOf(null);
+		if (free >= 0) {
+			rows[free] = g;
+		} else if (rows.length < count) {
+			rows.push(g);
+		} else {
+			// A more severe finding replaces the mildest row.
+			let mildest = -1;
+			rows.forEach((r, i) => { if (mildest < 0 || RANK[r.level] < RANK[rows[mildest].level]) mildest = i; });
+			if (RANK[g.level] > RANK[rows[mildest].level]) rows[mildest] = g;
+		}
+	}
+	return rows.filter(Boolean).slice(0, count);
+}
+
+function applyAnomalies() {
+	const data = pendingAnomalies;
+	pendingAnomalies = null;
+	if (!data) return;
+	const groups = data.groups.filter((g) => g.level !== 'info');
+	const rows = pickRows(groups, shownKeys, anomalyCount);
+	const keys = rows.map((g) => g.rootKey);
+	appliedAt = Date.now();
+	shownKeys = keys;
+	renderAnomalies(data, rows);
+}
+
+function renderAnomalies(data, groups) {
 	const box = $('oanomalies');
 	if (!box) return;
 	box.replaceChildren();
-	const groups = data.groups.filter((g) => g.level !== 'info').slice(0, anomalyCount);
 	if (data.date && groups.length === 0) {
 		const ok = el('div', 'oanom lvl-good');
 		ok.append(el('i', 'olamp-s'), el('span', 'otext', 'Keine Auffälligkeiten'));
@@ -217,7 +268,7 @@ function connect() {
 		render();
 	});
 	source.addEventListener('log', (event) => onLog(JSON.parse(event.data)));
-	source.addEventListener('anomalies', (event) => renderAnomalies(JSON.parse(event.data)));
+	source.addEventListener('anomalies', (event) => onAnomalies(JSON.parse(event.data)));
 	source.onerror = () => {
 		$('overlay').classList.add('offline');
 		if (source.readyState === EventSource.CLOSED) setTimeout(connect, 10000);

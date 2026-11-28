@@ -107,6 +107,8 @@ In OBS eine **Browser-Quelle** mit `http://localhost:8080/overlay.html` anlegen,
 Die Größe ist fest: Das Overlay füllt genau die Breite und Höhe der Browser-Quelle (z. B. 420 × 280) und ändert sich
 nicht mit dem Inhalt. Zeilen haben eine feste Höhe, zu lange Texte enden mit „…“, was nicht passt, wird abgeschnitten.
 Für drei Auffälligkeiten mit Kopfzeile und Laufschrift reichen etwa 420 × 280 Pixel.
+Die Zeilen wechseln höchstens einmal pro Minute: gezeigte Auffälligkeiten behalten ihren Platz, solange es sie gibt,
+eine frei gewordene Zeile übernimmt die nächste, und nur eine schwerere neue Auffälligkeit verdrängt eine mildere.
 Es zeigt die wichtigsten Auffälligkeiten und Ereignisse als Laufschrift (ein neues sofort, ältere wechseln alle
 20 Sekunden), ohne Kopfzeile. Ist die
 Verbindung zum Spiel weg, wird das ganze Overlay blass.
@@ -118,6 +120,7 @@ zwei Zeilen und verlieren notfalls ihre Mitte; eine Auffälligkeit, die nicht ga
 | Option | Wirkung |
 |---|---|
 | `anomalies=N` | Anzahl der Auffälligkeiten (Standard 3) |
+| `hold=60` | Sekunden, die eine Zeilenauswahl mindestens stehen bleibt (Standard 60) |
 | `mode=pinned` | statt Auffälligkeiten die angehefteten Produkte mit Werten |
 | `products=N` | Anzahl der Produkte bei `mode=pinned` (Standard 6) |
 | `ids=Product_Iron,Product_Steel` | diese Produkte, schaltet auf `mode=pinned` |
