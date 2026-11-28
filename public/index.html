@@ -25,9 +25,13 @@
 	<button data-tab="overview" class="active">Übersicht</button>
 	<button data-tab="pinned">Angeheftet</button>
 	<button data-tab="trends">Verläufe</button>
+	<button data-tab="milestones">Meilensteine</button>
 	<button data-tab="all">Alle Produkte</button>
 	<button data-tab="live" id="liveTab" hidden>Live-Bild</button>
+	<button data-tab="timelapse" id="timelapseTab" hidden>Zeitraffer</button>
 </nav>
+
+<div id="missingBanner" class="banner" hidden></div>
 
 <main>
 	<section id="tab-overview">
@@ -37,6 +41,15 @@
 			<button data-ov="lastMonth">Letzter Monat</button>
 		</div>
 		<div class="panels">
+			<div class="panel wide">
+				<h3>Ereignisprotokoll</h3>
+				<div id="eventLog" class="log"></div>
+			</div>
+			<div class="panel wide">
+				<h3>Versorgung der Siedlungen</h3>
+				<div id="ovSettlement"></div>
+				<p class="note">Was die Siedlungen im letzten Monat verbraucht haben. Deckung = Produktion ÷ gesamter Verbrauch des Produkts. Fehlende Versorgung kostet Bevölkerung und Unity. Siedlungsgebäude werden an ihrem Namen erkannt.</p>
+			</div>
 			<div class="panel wide">
 				<h3>Top 10 Materialverbrauch</h3>
 				<div id="ovConsumed"></div>
@@ -49,6 +62,11 @@
 				<p class="note">Schätzung: Bestand ÷ tägliche Abnahme (Bilanz des laufenden Monats ab Tag 6, davor des letzten Monats). Unabhängig von der Zeitraum-Auswahl.</p>
 			</div>
 			<div class="panel"><h3>Lager fast voll (ab 80 %)</h3><div id="ovFull"></div></div>
+			<div class="panel">
+				<h3>Umweltbelastung</h3>
+				<div id="ovPollution"></div>
+				<p class="note">Verschmutzung macht Krankheiten wahrscheinlicher und kostet Gesundheit und Bevölkerung.</p>
+			</div>
 		</div>
 		<p class="note">Klick auf ein Produkt zeigt Verlauf und Herkunft.</p>
 	</section>
@@ -72,6 +90,46 @@
 		<h3>Bestandsverlauf der angehefteten Produkte (in % des jeweiligen Höchstwerts)</h3>
 		<canvas id="trendChart"></canvas>
 		<p id="trendEmpty" class="note" hidden>Noch keine Bestandsdaten.</p>
+	</section>
+
+	<section id="tab-milestones" hidden>
+		<div class="panels">
+			<div class="panel wide">
+				<h3>Raumfahrt: Treibstoff und Teile</h3>
+				<div id="msSpace"></div>
+				<p class="note">Das Spielziel ist der Start von Raketen und der Ausbau einer Raumstation. Raketen der Stufe 1 fliegen mit Wasserstoff und Sauerstoff.</p>
+			</div>
+			<div class="panel">
+				<h3>Nächste Meilensteine</h3>
+				<div id="msNext"></div>
+				<p class="note">Gesamtproduktion seit Spielbeginn. Meilensteine bei 10 Tsd, 100 Tsd, 1 Mio, 10 Mio …</p>
+			</div>
+			<div class="panel">
+				<h3>Erreichte Meilensteine</h3>
+				<div id="msReached"></div>
+			</div>
+			<div class="panel wide">
+				<h3>Größte Gesamtproduktion</h3>
+				<div id="msLifetime"></div>
+			</div>
+		</div>
+	</section>
+
+	<section id="tab-timelapse" hidden>
+		<div class="monitor">
+			<img id="tlImg" alt="Zeitraffer-Bild">
+			<div id="tlLabel" class="tl-label">–</div>
+		</div>
+		<div class="tl-controls">
+			<button id="tlPlay">▶ Abspielen</button>
+			<input id="tlSlider" type="range" min="0" max="0" value="0" aria-label="Bild wählen">
+			<div class="switch" id="tlSpeed">
+				<button data-ms="600">Langsam</button>
+				<button data-ms="250" class="active">Normal</button>
+				<button data-ms="90">Schnell</button>
+			</div>
+		</div>
+		<p id="tlNote" class="note">Ein Bild pro Spielmonat. Es zeigt, worauf die Spielkamera in dem Moment gerichtet war.</p>
 	</section>
 
 	<section id="tab-all" hidden>
@@ -131,8 +189,15 @@
 		<div><h3>Herkunft</h3><div id="srcProduced"></div></div>
 		<div><h3>Verwendung</h3><div id="srcConsumed"></div></div>
 	</div>
+	<h3>Lieferkette (letzter Monat)</h3>
+	<div class="chain">
+		<div><h4>Woher es kommt</h4><div id="chainUp"></div></div>
+		<div><h4>Wozu es wird</h4><div id="chainDown"></div></div>
+	</div>
+	<p class="note">Klick auf ein Produkt in der Lieferkette öffnet es.</p>
 </dialog>
 
 <script src="app.js"></script>
+<script src="extras.js"></script>
 </body>
 </html>

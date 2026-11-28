@@ -7,6 +7,9 @@ const http = require('http');
 const fs = require('fs');
 const path = require('path');
 const zlib = require('zlib');
+const { Watcher } = require('./watch');
+const { buildFlows, settlementNeeds } = require('./flows');
+const { Timelapse } = require('./timelapse');
 
 const cfg = {
 	game: (process.env.GAME_URL || 'http://127.0.0.1:3073').replace(/\/+$/, ''),
@@ -22,7 +25,14 @@ const cfg = {
 	// off, on (public on the internet) or serve (only inside the own tailnet). See startFunnel.
 	funnel: (process.env.FUNNEL || 'off').toLowerCase(),
 	funnelHttps: Number(process.env.FUNNEL_HTTPS || 443),
+	dataDir: process.env.DATA_DIR || path.join(__dirname, '..', 'data'),
+	// One screenshot per in-game month for the timelapse. Needs SCREENSHOT on.
+	timelapse: (process.env.TIMELAPSE || 'on') !== 'off',
+	timelapseSize: process.env.TIMELAPSE_SIZE || '640x360',
+	timelapseMax: Number(process.env.TIMELAPSE_MAX || 2000),
+	watchMs: Number(process.env.WATCH_MS || 10000),
 };
+cfg.timelapse = cfg.timelapse && cfg.screenshot;
 
 // ---------------------------------------------------------------------------------------------------------------
 // Game access with caching. Identical requests within the TTL share one answer, so the load on the game does not
@@ -108,10 +118,40 @@ const HISTORY_SETTINGS = {
 // ---------------------------------------------------------------------------------------------------------------
 // Live state, polled once for all viewers and pushed through server-sent events.
 
-let state = { online: false, info: null, pinned: [], stats: {}, error: 'Noch keine Verbindung zum Spiel.' };
+let state = { online: false, info: null, pinned: [], stats: {}, missing: [], error: 'Noch keine Verbindung zum Spiel.' };
 let statePayload = '';
 let lastSessionId = null;
 const streams = new Set();
+
+// The game supports only the demo dashboard and screenshots officially, the product routes may change with an update.
+// Which routes the running game offers is read from /routes, and the page shows what is missing instead of failing.
+const NEEDED_ROUTES = {
+	products: '/api/v1/products',
+	stats: '/api/v1/products/stats',
+	history: '/api/v1/products/history',
+	sources: '/api/v1/products/sources',
+	icons: '/api/v1/icons/{id}',
+	screenshot: '/screenshot',
+};
+let missing = [];
+
+async function checkRoutes() {
+	try {
+		const routes = await gameGet('/routes', 60000);
+		const have = new Set(routes.map((r) => r.path));
+		missing = Object.keys(NEEDED_ROUTES).filter((key) => !have.has(NEEDED_ROUTES[key]));
+	} catch (e) {
+		// An older or newer game without /routes: assume everything is there, failing requests show up on their own.
+		missing = [];
+	}
+	return missing;
+}
+
+function requireRoute(key) {
+	if (missing.includes(key)) {
+		throw new HttpError(404, 'Diese Daten liefert die laufende Spielversion nicht.');
+	}
+}
 
 async function poll() {
 	try {
@@ -120,13 +160,19 @@ async function poll() {
 			cache.clear();
 			icons.clear();
 			knownIds = null;
+			watcher.reset();
+			loadLog(info.gameId);
 		}
+		if (lastSessionId === null) loadLog(info.gameId);
 		lastSessionId = info.sessionId;
+		await checkRoutes();
+		const optional = (key, request, fallback) => (missing.includes(key) ? Promise.resolve(fallback) : request.catch(() => fallback));
 		const [pinned, stats] = await Promise.all([
-			gameGet('/api/v1/products?pinned=true', 10000),
-			gameGet('/api/v1/products/stats?pinned=true', 0),
+			optional('products', gameGet('/api/v1/products?pinned=true', 10000), { products: [] }),
+			optional('stats', gameGet('/api/v1/products/stats?pinned=true', 0), { products: {} }),
 		]);
-		state = { online: true, info, pinned: pinned.products, stats: stats.products, error: '' };
+		state = { online: true, info, pinned: pinned.products, stats: stats.products, missing, error: '' };
+		if (cfg.timelapse && !missing.includes('screenshot')) timelapse.onPoll(info);
 	} catch (e) {
 		state = { ...state, online: false, error: 'Das Spiel ist nicht erreichbar.' };
 		console.warn('[poll]', e.message);
@@ -134,6 +180,98 @@ async function poll() {
 	broadcast();
 	setTimeout(poll, cfg.pollMs);
 }
+
+// ---------------------------------------------------------------------------------------------------------------
+// Event log for the ticker, kept per playthrough in data/events/<gameId>.json.
+
+const watcher = new Watcher();
+const LOG_SIZE = 100;
+let log = [];
+let logGameId = null;
+
+function logFile(gameId) {
+	return /^[A-Za-z0-9_-]{1,40}$/.test(String(gameId)) ? path.join(cfg.dataDir, 'events', gameId + '.json') : null;
+}
+
+function loadLog(gameId) {
+	logGameId = gameId;
+	log = [];
+	try {
+		const file = logFile(gameId);
+		if (file && fs.existsSync(file)) log = JSON.parse(fs.readFileSync(file, 'utf8')).slice(-LOG_SIZE);
+	} catch (e) {
+		console.warn('[events] Protokoll nicht lesbar:', e.message);
+	}
+	broadcastLog();
+}
+
+function saveLog() {
+	const file = logFile(logGameId);
+	if (!file) return;
+	try {
+		fs.mkdirSync(path.dirname(file), { recursive: true });
+		fs.writeFileSync(file, JSON.stringify(log));
+	} catch (e) {
+		console.warn('[events] Protokoll nicht speicherbar:', e.message);
+	}
+}
+
+async function watch() {
+	try {
+		if (state.online && !missing.includes('products') && !missing.includes('stats')) {
+			const [catalog, stats] = await Promise.all([
+				gameGet('/api/v1/products?includeLocked=true', 30000),
+				gameGet('/api/v1/products/stats', 4000),
+			]);
+			const events = watcher.update({ info: state.info, catalog: catalog.products, stats: stats.products });
+			if (events.length) {
+				log = log.concat(events).slice(-LOG_SIZE);
+				saveLog();
+				broadcastLog();
+			}
+		}
+	} catch (e) {
+		console.warn('[events]', e.message);
+	}
+	setTimeout(watch, cfg.watchMs);
+}
+
+function logPayload() {
+	return 'event: log\ndata: ' + JSON.stringify({ gameId: logGameId, events: log.slice(-30) }) + '\n\n';
+}
+
+function broadcastLog() {
+	const payload = logPayload();
+	for (const res of streams) res.write(payload);
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Production network and settlement needs, built from the sources of all products.
+
+const PERIODS = ['thisMonth', 'lastMonth', 'thisYear', 'lastYear', 'lifetime'];
+const flowsCache = new Map();
+
+async function flowsFor(period) {
+	requireRoute('sources');
+	const sources = await gameGet('/api/v1/products/sources?period=' + period, 30000);
+	let entry = flowsCache.get(period);
+	if (!entry || entry.sources !== sources) {
+		entry = { sources, flows: buildFlows(sources) };
+		flowsCache.set(period, entry);
+	}
+	return entry.flows;
+}
+
+const timelapse = new Timelapse({
+	dir: path.join(cfg.dataDir, 'timelapse'),
+	maxFrames: cfg.timelapseMax,
+	capture: async () => {
+		const [w, h] = cfg.timelapseSize.split('x').map(Number);
+		const r = await fetch(cfg.game + '/screenshot?width=' + w + '&height=' + h, { signal: AbortSignal.timeout(15000) });
+		if (!r.ok) throw new Error('Screenshot HTTP ' + r.status);
+		return Buffer.from(await r.arrayBuffer());
+	},
+});
 
 // Viewers only get a message when something changed, so a paused game costs no bandwidth.
 function broadcast() {
@@ -279,12 +417,21 @@ async function handleApi(url, req, res) {
 			'X-Accel-Buffering': 'no',
 		});
 		res.write('retry: 3000\nevent: state\ndata: ' + JSON.stringify(state) + '\n\n');
+		res.write(logPayload());
 		streams.add(res);
 		req.on('close', () => streams.delete(res));
 		return;
 	}
 	if (route.startsWith('/api/icons/')) {
+		requireRoute('icons');
 		return sendIcon(route.slice('/api/icons/'.length), res);
+	}
+	// Timelapse frames never change, the browser caches them, so they do not count against the rate limit either.
+	if (route.startsWith('/api/timelapse/')) {
+		const file = state.info && timelapse.file(state.info.gameId, route.slice('/api/timelapse/'.length));
+		if (!file) throw new HttpError(404, 'Kein solches Bild.');
+		res.writeHead(200, { 'Content-Type': 'image/jpeg', 'Cache-Control': 'public, max-age=86400, immutable' });
+		return fs.createReadStream(file).pipe(res);
 	}
 	if (!allowed(req)) {
 		throw new HttpError(429, 'Zu viele Anfragen.');
@@ -292,16 +439,30 @@ async function handleApi(url, req, res) {
 
 	switch (route) {
 		case '/api/config':
-			return sendJson(res, 200, { title: cfg.title, screenshot: cfg.screenshot, pollMs: cfg.pollMs });
+			return sendJson(res, 200, { title: cfg.title, screenshot: cfg.screenshot, timelapse: cfg.timelapse, pollMs: cfg.pollMs });
 		case '/api/state':
 			return sendJson(res, 200, state);
+		case '/api/log':
+			return sendJson(res, 200, { gameId: logGameId, events: log });
 		case '/api/products':
+			requireRoute('products');
 			return sendJson(res, 200, await gameGet('/api/v1/products', 30000));
+		case '/api/flows':
+			return sendJson(res, 200, await flowsFor(oneOf(q.get('period'), PERIODS, 'lastMonth')));
+		case '/api/settlement': {
+			const flows = await flowsFor('lastMonth');
+			return sendJson(res, 200, { date: flows.date, period: 'lastMonth', needs: settlementNeeds(flows) });
+		}
+		case '/api/timelapse':
+			if (!cfg.timelapse) throw new HttpError(404, 'Der Zeitraffer ist ausgeschaltet.');
+			return sendJson(res, 200, { gameId: state.info ? state.info.gameId : null, frames: state.info ? timelapse.list(state.info.gameId) : [] });
 		case '/api/stats': {
+			requireRoute('stats');
 			const ids = parseIds(q.get('ids'));
 			return sendJson(res, 200, await gameGet('/api/v1/products/stats' + (ids ? '?ids=' + ids : ''), 4000));
 		}
 		case '/api/history': {
+			requireRoute('history');
 			const ids = parseIds(q.get('ids'));
 			if (!ids) {
 				throw new HttpError(400, 'ids is required');
@@ -312,6 +473,7 @@ async function handleApi(url, req, res) {
 			return sendJson(res, 200, await gameGet(target, 10000));
 		}
 		case '/api/sources': {
+			requireRoute('sources');
 			const ids = parseIds(q.get('ids'));
 			if (!ids) {
 				throw new HttpError(400, 'ids is required');
@@ -323,6 +485,7 @@ async function handleApi(url, req, res) {
 			if (!cfg.screenshot) {
 				throw new HttpError(404, 'Screenshots sind deaktiviert.');
 			}
+			requireRoute('screenshot');
 			const [w, h] = cfg.screenshotSize.split('x').map(Number);
 			const img = await gameGet('/screenshot?width=' + w + '&height=' + h, 5000, true);
 			res.writeHead(200, { 'Content-Type': img.type, 'Cache-Control': 'no-store' });
@@ -454,5 +617,6 @@ server.on('error', (e) => {
 server.listen(cfg.port, cfg.host, () => {
 	console.log('Spectator dashboard: http://localhost:' + cfg.port + '/  (game: ' + cfg.game + ')');
 	poll();
+	setTimeout(watch, cfg.watchMs);
 	startFunnel();   // only once the port is ours, never in front of another program
 });

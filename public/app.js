@@ -46,6 +46,10 @@ function connect() {
 		state = JSON.parse(event.data);
 		render();
 	});
+	source.addEventListener('log', (event) => {
+		eventLog = JSON.parse(event.data);
+		renderLog();
+	});
 	source.onerror = () => {
 		setConnection(false, 'Verbindung zum Server verloren');
 		// The browser reconnects by itself after a dropped connection, but gives up after an error answer such as
@@ -85,6 +89,7 @@ function render() {
 		loadCatalog();
 	}
 	setConnection(state.online, state.online ? 'live' : state.error);
+	renderMissing();
 	if (state.online) $('#lastData').textContent = new Date().toLocaleTimeString('de-DE');
 	if (info) {
 		$('#date').textContent = 'Jahr ' + info.date.split('-')[0] + ' · Monat ' + info.date.split('-')[1] + ' · Tag ' + info.date.split('-')[2];
@@ -101,6 +106,11 @@ function render() {
 	}
 	if (state.pinned.map((p) => p.id).join(',') !== pinnedHistoryKey) loadPinnedHistory();
 	if (openId) updateDetailValues();
+}
+
+// False when the running game version does not offer this data (see the server's NEEDED_ROUTES).
+function has(key) {
+	return !(state && state.missing && state.missing.includes(key));
 }
 
 function flow(stats, series, period) {
@@ -158,7 +168,7 @@ let pinnedHistory = null;   // { start, products: { id: { produced, consumed, qu
 let pinnedHistoryKey = '';
 
 async function loadPinnedHistory() {
-	if (pageHidden()) return;
+	if (pageHidden() || !has('history')) return;
 	if (!state || state.pinned.length === 0) {
 		pinnedHistory = null;
 		pinnedHistoryKey = '';
@@ -235,6 +245,10 @@ async function renderTrends() {
 	renderTrendChart();
 	const ids = topActiveIds();
 	const key = ids.join(',');
+	if (!has('history')) {
+		$('#heatmap').replaceChildren(el('p', 'note', 'Verläufe liefert die laufende Spielversion nicht.'));
+		return;
+	}
 	if (ids.length && (key !== heatKey || Date.now() - heatFetchedAt > 15000)) {
 		heatKey = key;
 		heatFetchedAt = Date.now();
@@ -333,13 +347,14 @@ function makeCard(product) {
 // ------------------------------------------------------------------------------------------------ tabs
 
 let activeTab = 'overview';
-const NEEDS_ALL = ['overview', 'trends', 'all'];
+const NEEDS_ALL = ['overview', 'trends', 'all', 'milestones'];
 $('#tabs').onclick = (event) => {
 	const tab = event.target.dataset && event.target.dataset.tab;
 	if (!tab) return;
 	activeTab = tab;
 	for (const b of $('#tabs').children) b.classList.toggle('active', b.dataset.tab === tab);
-	for (const name of ['overview', 'pinned', 'trends', 'all', 'live']) $('#tab-' + name).hidden = name !== tab;
+	for (const name of ['overview', 'pinned', 'trends', 'milestones', 'all', 'live', 'timelapse']) $('#tab-' + name).hidden = name !== tab;
+	onExtrasTab(tab);
 	if (NEEDS_ALL.includes(tab)) { renderTable(); renderOverview(); renderTrends(); refreshAll(); }
 	if (tab === 'live') refreshShot();
 	if (tab === 'pinned') updateSparks();   // they cannot be drawn while the tab is hidden
@@ -366,6 +381,7 @@ async function refreshAll() {
 		renderTable();
 		renderOverview();
 		renderTrends();
+		refreshExtras();
 	} catch (e) { /* keep old data */ }
 }
 setInterval(refreshAll, 5000);
@@ -486,6 +502,7 @@ function rowLabel(r, nameMap) {
 }
 
 async function loadTop10Consumers(ids, per) {
+	if (!has('sources')) return;
 	const key = per + ':' + ids.join(',');
 	if (key === top10Consumers.key && Date.now() - top10Consumers.fetchedAt < 15000) return;
 	top10Consumers = { ...top10Consumers, key, fetchedAt: Date.now() };
@@ -574,7 +591,9 @@ function shortageOf(stats, info) {
 function formatDays(shortage) {
 	if (shortage.level === 'empty') return 'leer';
 	if (shortage.days < 1) return '< 1 Tag';
-	return nf.format(shortage.days) + (shortage.days < 1.95 ? ' Tag' : ' Tage');
+	if (shortage.days > 360) return '> 1 Jahr';
+	const text = nf.format(shortage.days);
+	return text + (text === '1' ? ' Tag' : ' Tage');
 }
 
 const SHORTAGE_BAR = { empty: 'badbar', critical: 'badbar', warn: 'warnbar', ok: 'goodbar' };
@@ -663,9 +682,12 @@ function openDetail(id, name) {
 	$('#dName').textContent = name;
 	$('#dIcon').src = iconUrl(id);
 	$('#dIcon').onerror = () => { $('#dIcon').removeAttribute('src'); };
-	$('#detail').showModal();
+	// The supply chain opens other products while the dialog is already open.
+	if (!$('#detail').open) $('#detail').showModal();
+	$('#detail').scrollTop = 0;
 	updateDetailValues();
 	loadDetail();
+	clearInterval(detailTimer);
 	detailTimer = setInterval(loadDetail, 10000);
 }
 
@@ -718,6 +740,7 @@ async function loadDetail() {
 	}
 	loadHistory();
 	loadSources();
+	loadChain();
 }
 
 // Game dates: 30 days per month, 12 months per year.
@@ -738,6 +761,7 @@ function addPeriods(start, res, n) {
 
 async function loadHistory() {
 	const id = openId, res = resolution;
+	if (!has('history')) return;
 	try {
 		const h = await getJson('/api/history?ids=' + id + '&resolution=' + res);
 		if (id !== openId || res !== resolution) return;
@@ -760,6 +784,10 @@ async function loadHistory() {
 
 async function loadSources() {
 	const id = openId, per = period;
+	if (!has('sources')) {
+		for (const box of [$('#srcProduced'), $('#srcConsumed')]) box.replaceChildren(el('p', 'note', 'Liefert die laufende Spielversion nicht.'));
+		return;
+	}
 	try {
 		const s = await getJson('/api/sources?ids=' + id + '&period=' + per);
 		if (id !== openId || per !== period) return;
@@ -861,6 +889,7 @@ function drawChart(canvas, labels, series) {
 		$('#title').textContent = cfg.title;
 		shotEnabled = cfg.screenshot;
 		$('#liveTab').hidden = !cfg.screenshot;
+		$('#timelapseTab').hidden = !cfg.timelapse;
 	} catch (e) { /* defaults */ }
 	connect();
 })();

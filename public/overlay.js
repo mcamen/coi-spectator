@@ -1,0 +1,155 @@
+'use strict';
+// Stream overlay: compact live values and the event ticker, for an OBS browser source. Everything comes from the
+// live event stream, so the overlay sends no further requests besides the icons.
+
+const params = new URLSearchParams(location.search);
+const count = params.has('products') ? Number(params.get('products')) : 6;
+const fixedIds = (params.get('ids') || '').split(',').filter(Boolean);
+const showTicker = params.get('ticker') !== '0';
+const scale = Number(params.get('scale')) || 1;
+document.documentElement.style.setProperty('--scale', scale);
+if (params.get('layout') === 'row') document.body.classList.add('layout-row');
+if (!showTicker) document.getElementById('oticker').remove();
+
+const $ = (id) => document.getElementById(id);
+const nf = new Intl.NumberFormat('de-DE', { maximumFractionDigits: 1 });
+const LEVELS = { good: 'OK', info: 'INFO', warn: 'WARN', bad: 'ALARM' };
+const TICKER_MS = 8000;
+
+function fmt(v) {
+	if (v === null || v === undefined) return '–';
+	const a = Math.abs(v);
+	if (a >= 1e6) return nf.format(v / 1e6) + ' Mio';
+	if (a >= 1e4) return nf.format(v / 1e3) + ' k';
+	return nf.format(v);
+}
+
+function el(tag, className, text) {
+	const e = document.createElement(tag);
+	if (className) e.className = className;
+	if (text !== undefined) e.textContent = text;
+	return e;
+}
+
+// Same estimate as the dashboard: stock divided by the daily net decrease.
+function shortage(s, date) {
+	if (!s || !s.produced) return null;
+	const day = Number(String(date).split('-')[2]) - 0.5;
+	const rate = day >= 5 ? (s.produced[0] - s.consumed[0]) / day : (s.produced[1] - s.consumed[1]) / 30;
+	if (!(rate < -1e-9)) return null;
+	const days = (s.quantity || 0) / -rate;
+	if (s.quantity <= 0) return { level: 'empty', text: 'LEER' };
+	if (days <= 2) return { level: 'critical', text: nf.format(days) + ' T' };
+	if (days <= 10) return { level: 'warn', text: nf.format(days) + ' T' };
+	return null;
+}
+
+let state = null;
+let sessionId = '';
+const rows = new Map();
+
+function render() {
+	const info = state.info;
+	$('olamp').classList.toggle('off', !state.online);
+	if (info) {
+		const [y, m, d] = info.date.split('-');
+		$('odate').textContent = 'J' + y + ' M' + m + ' T' + d;
+		$('ospeed').textContent = info.isPaused ? 'PAUSE' : info.speed + '×';
+		$('ospeed').classList.toggle('paused', info.isPaused);
+		if (info.sessionId !== sessionId) {
+			sessionId = info.sessionId;
+			rows.clear();
+			$('oproducts').replaceChildren();
+		}
+	}
+	const byId = new Map(state.pinned.map((p) => [p.id, p]));
+	const ids = (fixedIds.length ? fixedIds : state.pinned.map((p) => p.id)).filter((id) => byId.has(id) || state.stats[id]).slice(0, count);
+	const box = $('oproducts');
+	for (const [id, row] of rows) {
+		if (!ids.includes(id)) {
+			row.root.remove();
+			rows.delete(id);
+		}
+	}
+	ids.forEach((id, index) => {
+		let row = rows.get(id);
+		if (!row) {
+			const root = el('div', 'oprod');
+			const img = el('img');
+			img.alt = '';
+			img.src = '/api/icons/' + encodeURIComponent(id) + '?v=' + sessionId;
+			img.onerror = () => { img.style.visibility = 'hidden'; };
+			const name = el('span', 'oname', (byId.get(id) || {}).name || id);
+			const net = el('span', 'onet');
+			const qty = el('span', 'oqty');
+			const badge = el('span', 'obadge');
+			root.append(img, name, net, qty, badge);
+			row = { root, net, qty, badge };
+			rows.set(id, row);
+		}
+		if (box.children[index] !== row.root) box.insertBefore(row.root, box.children[index] || null);
+		const s = state.stats[id];
+		row.qty.textContent = fmt(s && s.quantity);
+		const net = s ? s.produced[0] - s.consumed[0] : 0;
+		row.net.textContent = (net > 0 ? '▲ +' : net < 0 ? '▼ ' : '') + fmt(net);
+		row.net.className = 'onet ' + (net > 0 ? 'up' : net < 0 ? 'down' : '');
+		const warning = shortage(s, info && info.date);
+		row.badge.hidden = !warning;
+		if (warning) {
+			row.badge.textContent = warning.text;
+			row.badge.className = 'obadge level-' + warning.level;
+		}
+	});
+}
+
+// Ticker: shows the newest event, then the recent ones in turn. A new event is shown at once and flashes.
+let events = [];
+let tickerIndex = 0;
+let lastSeen = 0;
+
+function showEvent(e, fresh) {
+	const box = $('oticker');
+	if (!box) return;
+	const text = $('otext');
+	text.replaceChildren(el('span', 'lvl lvl-' + e.level, LEVELS[e.level] || e.level), e.text);
+	box.classList.remove('fresh', 'scroll');
+	void box.offsetWidth;   // restarts the animation
+	if (fresh) box.classList.add('fresh');
+	if (text.scrollWidth > box.clientWidth) {
+		box.style.setProperty('--marquee', Math.max(8, text.scrollWidth / 40) + 's');
+		box.classList.add('scroll');
+	}
+}
+
+function onLog(log) {
+	events = log.events.slice(-8);
+	const newest = events[events.length - 1];
+	if (newest && newest.t > lastSeen) {
+		const fresh = lastSeen > 0;
+		lastSeen = newest.t;
+		tickerIndex = events.length - 1;
+		showEvent(newest, fresh);
+	} else if (!newest && $('otext')) {
+		$('otext').textContent = 'Keine Ereignisse.';
+	}
+}
+
+setInterval(() => {
+	if (events.length < 2) return;
+	tickerIndex = (tickerIndex + events.length - 1) % events.length;
+	showEvent(events[tickerIndex], false);
+}, TICKER_MS);
+
+function connect() {
+	const source = new EventSource('/api/events');
+	source.addEventListener('state', (event) => {
+		state = JSON.parse(event.data);
+		render();
+	});
+	source.addEventListener('log', (event) => onLog(JSON.parse(event.data)));
+	source.onerror = () => {
+		$('olamp').classList.add('off');
+		if (source.readyState === EventSource.CLOSED) setTimeout(connect, 10000);
+	};
+}
+connect();

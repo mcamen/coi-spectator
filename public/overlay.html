@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Overlay · Captain of Industry Spectator</title>
+<link rel="stylesheet" href="overlay.css">
+</head>
+<body>
+<!--
+	Stream overlay for OBS: add a Browser source with this page and a transparent background.
+	Options in the address, e.g. overlay.html?products=6&ticker=1&layout=column
+	  products=N        number of pinned products (default 6, 0 hides the list)
+	  ids=A,B,C         these product ids instead of the pinned ones
+	  ticker=0          hides the event ticker
+	  layout=row        products side by side instead of below each other
+	  scale=1.25        makes everything larger or smaller
+-->
+<div id="overlay" class="overlay">
+	<div class="ohead">
+		<img src="assets/mesonix-logo.png" alt="">
+		<span class="otitle">COI LIVE</span>
+		<span id="odate" class="odate">–</span>
+		<span id="ospeed" class="ospeed">–</span>
+		<i id="olamp" class="olamp off"></i>
+	</div>
+	<div id="oproducts" class="oproducts"></div>
+	<div id="oticker" class="oticker"><span id="otext"></span></div>
+</div>
+<script src="overlay.js"></script>
+</body>
+</html>

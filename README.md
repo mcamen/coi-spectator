@@ -4,7 +4,9 @@ Read-only "Second Screen" für Captain-of-Industry-Streams (ab Spiel-Update 4.3,
 siehe [docs/web-api.md](docs/web-api.md)). Zuschauer öffnen eine Webseite und sehen live:
 
 - Spieldatum, Geschwindigkeit, Pause
-- eine **Übersicht** (Startseite): Spielzeit, Kennzahlen sowie eine **Top 10 des Materialverbrauchs** (mit
+- eine **Übersicht** (Startseite): Spielzeit, Kennzahlen, **Ereignisprotokoll** (Engpässe, leere und volle Lager,
+  Freischaltungen, Meilensteine, neues Jahr, Pause), **Versorgung der Siedlungen** (Bedarf, Deckung, Reichweite),
+  **Umweltbelastung** (Luft- und Wasserverschmutzung mit Trend) sowie eine **Top 10 des Materialverbrauchs** (mit
   Vergleich zum anderen Monat und dem Hauptverbraucher je Material), **Engpass-Warnung** mit geschätzter
   Reichweite des Bestands (Bestand ÷ tägliche Abnahme; kritisch ≤ 2 Tage, Warnung ≤ 10 Tage) sowie Ranglisten
   für größte Produktion und fast volle Lager (dieser oder letzter Monat)
@@ -12,9 +14,18 @@ siehe [docs/web-api.md](docs/web-api.md)). Zuschauer öffnen eine Webseite und s
   12 Monate, Warn-Badge bei drohendem Engpass)
 - **Verläufe:** Heatmap der letzten 12 Monate (Bilanz, Produktion oder Verbrauch der 20 aktivsten Produkte) und
   ein Liniendiagramm des Bestandsverlaufs der angehefteten Produkte
-- Detailansicht je Produkt: Verlaufsdiagramme (Tage/Monate/Jahre/25 Jahre), Herkunft und Verwendung
+- **Meilensteine:** Raumfahrt-Produkte (Wasserstoff, Sauerstoff, Treibstoff, Raketenteile), nächste und erreichte
+  Produktionsmeilensteine (10 Tsd, 100 Tsd, 1 Mio …) und die größte Gesamtproduktion
+- Detailansicht je Produkt: Verlaufsdiagramme (Tage/Monate/Jahre/25 Jahre), Herkunft und Verwendung sowie die
+  **Lieferkette** (woher es über bis zu drei Stufen kommt und wozu es verarbeitet wird, jeweils anklickbar)
 - Tabelle aller freigeschalteten Produkte (suchen, sortieren)
 - Live-Bild (Screenshot der Spielkamera, alle ~8 s)
+- **Zeitraffer:** ein Bild pro Spielmonat, abspielbar. Es zeigt, worauf die Kamera gerade gerichtet war.
+- **OBS-Overlay** unter `/overlay.html` (siehe unten)
+
+Liefert eine künftige Spielversion einzelne Daten nicht mehr (offiziell unterstützt sind nur das Demo-Dashboard und
+Screenshots), zeigt das Dashboard einen Hinweis und alles andere weiter. Welche Routen das Spiel hat, liest der
+Server aus `/routes`.
 
 Optik: Leitstand-Look (Instrumententafeln, Monospace-Anzeigen, Signallampen) in Gelb/Schwarz mit Logo des Twitch-Kanals [mesonix](https://www.twitch.tv/mesonix) (`public/assets/mesonix-logo.png`,
 Farben `--brand` in `public/style.css`). Für einen anderen Kanal Logo und Farben dort austauschen.
@@ -44,6 +55,25 @@ Dann `http://localhost:8080/`. Das Spiel muss laufen, die Web-API ist per Standa
 | `MAX_STREAMS` | `500` | Max. gleichzeitige Live-Verbindungen |
 | `FUNNEL` | `off` | `on`: Tailscale Funnel (öffentlich), `serve`: nur im eigenen Tailnet. Läuft als Kindprozess und endet immer mit dem Server. `start.bat` setzt `on`. |
 | `FUNNEL_HTTPS` | `443` | Öffentlicher Port des Funnels (443, 8443 oder 10000) |
+| `TIMELAPSE` | `on` | `off` schaltet den Zeitraffer ab (braucht `SCREENSHOT=on`) |
+| `TIMELAPSE_SIZE` | `640x360` | Bildgröße im Zeitraffer (rund 70 KB pro Bild) |
+| `TIMELAPSE_MAX` | `2000` | Höchstzahl Bilder pro Spielstand, älteste werden gelöscht |
+| `DATA_DIR` | `data/` | Ablage für Zeitraffer und Ereignisprotokoll (pro Spielstand) |
+| `WATCH_MS` | `10000` | Wie oft der Server auf Ereignisse prüft |
+
+## OBS-Overlay
+
+In OBS eine **Browser-Quelle** mit `http://localhost:8080/overlay.html` anlegen, Hintergrund bleibt transparent.
+Es zeigt Datum, Geschwindigkeit, die angehefteten Produkte mit Bilanz und Engpass-Warnung sowie das jeweils neueste
+Ereignis als Laufschrift. Optionen in der Adresse, z. B. `overlay.html?products=4&layout=row&scale=1.2`:
+
+| Option | Wirkung |
+|---|---|
+| `products=N` | Anzahl der Produkte (Standard 6, `0` blendet die Liste aus) |
+| `ids=Product_Iron,Product_Steel` | diese Produkte statt der angehefteten |
+| `ticker=0` | Ereignis-Laufschrift ausblenden |
+| `layout=row` | Produkte nebeneinander statt untereinander |
+| `scale=1.25` | alles größer oder kleiner |
 
 ## Sicherheit / Architektur
 
@@ -63,8 +93,14 @@ Dann `http://localhost:8080/`. Das Spiel muss laufen, die Web-API ist per Standa
 
 ## Struktur
 
-- `server/server.js` – Proxy, Cache, SSE, statische Dateien
-- `public/` – Frontend (Vanilla JS, keine Build-Schritte)
+- `server/server.js` – Proxy, Cache, SSE, statische Dateien, Tailscale Funnel
+- `server/watch.js` – erkennt Ereignisse für das Protokoll
+- `server/flows.js` – Produktionsnetz (Rezepte, Ein- und Ausgänge) und Siedlungsbedarf aus den Herkunftsdaten
+- `server/timelapse.js` – Zeitraffer-Aufnahme
+- `public/` – Frontend (Vanilla JS, keine Build-Schritte): `app.js` Grundgerüst, `extras.js` Protokoll, Siedlung,
+  Umwelt, Lieferkette, Meilensteine, Zeitraffer; `overlay.*` OBS-Overlay
+- `data/` – Laufzeitdaten (nicht im Repository)
 - `tools/mock-game.js` – Ersatz für die Spiel-API mit erfundenen Daten, um ohne laufendes Spiel am Dashboard zu
-  arbeiten (`node tools/mock-game.js`, dann den Server mit `GAME_URL=http://127.0.0.1:3999` starten)
+  arbeiten (`node tools/mock-game.js`, dann den Server mit `GAME_URL=http://127.0.0.1:3999` starten).
+  `MOCK_MISSING=/api/v1/products/sources` lässt Routen weg, um den Hinweis für fehlende Daten zu testen.
 - `docs/` – Erkenntnisse zum Web-API, Rohdaten in `docs/raw/`
