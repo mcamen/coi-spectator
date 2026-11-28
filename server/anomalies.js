@@ -269,14 +269,14 @@ class Analyzer {
 				return {
 					steps,
 					cause: {
-						kind: 'machine', ref: buyer.ref,
+						kind: 'machine', ref: buyer.ref, blockedBy: out,
 						text: buyerName + ' nimmt ' + this.name(out) + ' kaum noch ab, obwohl genug davon da ist. Dadurch ist das Lager voll und '
 							+ who + ' steht. Warum ' + buyerName + ' weniger arbeitet, zeigen die Produktdaten nicht: Strom, Arbeiter, Wartung, '
 							+ 'Rechenleistung oder eine abgeschaltete Maschine.',
 					},
 				};
 			}
-			return { steps: [], cause: { kind: 'blocked', id: out, ref, text: 'Lager für ' + this.name(out) + ' ist voll, ' + who + ' kann nichts mehr abgeben' + (out === productId ? '.' : ' (Nebenprodukt).') } };
+			return { steps: [{ id: out, text: this.name(out) + ': Lager voll' }], cause: { kind: 'blocked', id: out, ref, byProduct: out !== productId, text: 'Lager für ' + this.name(out) + ' ist voll, ' + who + ' kann nichts mehr abgeben' + (out === productId ? '.' : ' (Nebenprodukt).') } };
 		}
 
 		// The input in the worst state leads further upstream. An input with stock in store, or a full storage, does
@@ -301,7 +301,7 @@ class Analyzer {
 			}
 			const text = worst.short && worst.short.level === 'empty' ? this.name(worst.input) + ' ist leer, ' + who + ' bekommt kein Material.'
 				: this.name(worst.input) + ' wird knapp, ' + who + ' bekommt zu wenig Material.';
-			return { steps, cause: { kind: 'input', id: worst.input, text } };
+			return { steps, cause: { kind: 'input', id: worst.input, empty: Boolean(worst.short && worst.short.level === 'empty'), text } };
 		}
 		return {
 			steps: [],
@@ -356,7 +356,7 @@ class Analyzer {
 			} else if (short && (short.level === 'empty' || short.level === 'critical')) {
 				const produced = this.level(id, 'produced');
 				const why = produced && produced.base >= MIN_BASE && produced.rel < -0.2 ? this.explainProduction(id, 0, new Set([id]))
-					: { steps: [], cause: { kind: 'balance', id, text: (this.stats[id].produced[1] > 0 ? 'Der Verbrauch übersteigt die Produktion dauerhaft' : 'Wird verbraucht, aber nicht hergestellt') + ' (' + nf.format(short.rate) + ' pro Tag).' } };
+					: { steps: [], cause: { kind: 'balance', id, notMade: !(this.stats[id].produced[1] > 0), text: (this.stats[id].produced[1] > 0 ? 'Der Verbrauch übersteigt die Produktion dauerhaft' : 'Wird verbraucht, aber nicht hergestellt') + ' (' + nf.format(short.rate) + ' pro Tag).' } };
 				found.push(this.anomaly(id, 'shortage', 'bad', name + (short.level === 'empty' ? ' ist leer' : ' reicht nur noch ' + nf.format(short.days) + ' Tage'), null, why));
 			}
 
@@ -375,7 +375,24 @@ class Analyzer {
 		return this.group(found);
 	}
 
+	// The cause in a few words, for places with little room such as the stream overlay.
+	shortCause(cause) {
+		const who = cause.ref ? this.refName(cause.ref) : '';
+		switch (cause.kind) {
+			case 'import': return 'Import zurückgegangen';
+			case 'entity': return who + ' liefert weniger';
+			case 'blocked': return 'Lager voll: ' + this.name(cause.id) + (cause.byProduct ? ' (Nebenprodukt)' : '');
+			case 'machine': return cause.blockedBy ? who + ' nimmt ' + this.name(cause.blockedBy) + ' nicht ab' : who + ' läuft seltener, Material ist da';
+			case 'input': return this.name(cause.id) + (cause.empty ? ' ist leer' : ' wird knapp');
+			case 'demand': return who + ' braucht mehr';
+			case 'balance': return cause.notMade ? 'Wird nicht hergestellt' : 'Verbrauch höher als Produktion';
+			case 'emitter': return who ? who + ' stößt mehr aus' : 'Mehr Ausstoß';
+			default: return 'Ursache unklar';
+		}
+	}
+
 	anomaly(id, kind, level, headline, l, why) {
+		why.cause.short = this.shortCause(why.cause);
 		const severity = { bad: 3, warn: 2, info: 1 }[level];
 		const size = l ? Math.min(Math.abs(l.rel), 3) : 1;
 		const volume = l ? Math.log10(1 + l.base) : 1;

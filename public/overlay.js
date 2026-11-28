@@ -126,10 +126,55 @@ function renderAnomalies(data) {
 	for (const g of groups) {
 		const row = el('div', 'oanom lvl-' + g.level);
 		const text = el('div', 'otext');
-		text.append(el('div', 'ohl', g.headline), el('div', 'ocause', g.title + (g.anomalies.length > 1 ? ' · ' + g.anomalies.length + ' Produkte' : '')));
+		const cause = el('div', 'ocause');
+		cause.append(el('b', '', 'Ursache: '), (g.cause.short || g.title.replace(/^Ursache: /, '')) + (g.anomalies.length > 1 ? ' · ' + g.anomalies.length + ' Produkte' : ''));
+		text.append(el('div', 'ohl', g.headline), cause);
+		const chain = chainText(g);
+		if (chain) text.append(el('div', 'ochain', chain));
 		row.append(el('i', 'olamp-s'), text);
 		box.append(row);
 	}
+	hideCutRows(box);
+}
+addEventListener('resize', () => { if ($('oanomalies')) hideCutRows($('oanomalies')); });
+
+// The way from the cause to the symptom, cause first: "Mine −73 % → Kohle → Hochofen −42 % → Eisen".
+// The longest chain of the group shows the most. Long chains lose their middle, so cause and symptom stay visible.
+const CHAIN_PARTS = 5;
+
+function chainText(group) {
+	const a = group.anomalies.reduce((best, x) => (x.steps.length > best.steps.length ? x : best), group.anomalies[0]);
+	const productOf = (headline) => headline.split(/: | ist | reicht /)[0];
+	const parts = [productOf(a.headline)];
+	// The cause line already names the root (machine or product) and the product it concerns; the chain continues
+	// from there, so it does not say the same twice.
+	const said = group.cause.short || '';
+	const label = (step) => (step.id ? step.text.split(': ')[0] : step.text.replace(/ (nimmt|verbraucht|stößt|[−+]\d|neu\b).*$/, ''));
+	const steps = [...a.steps];
+	let skipped = false;
+	while (steps.length && said.includes(label(steps[steps.length - 1]))) {
+		steps.pop();
+		skipped = true;
+	}
+	if (skipped && steps.length === 0 && parts[0] === productOf(group.headline)) return '';
+	for (const step of steps) {
+		if (step.id) {
+			const [name, state] = step.text.split(': ');
+			parts.push(/voll/i.test(state || '') ? name + ' (voll)' : /leer/i.test(state || '') ? name + ' (leer)' : name);
+		} else {
+			// "Metallgießerei nimmt −100 % ab" → "Metallgießerei −100 %", the cause line says the rest.
+			parts.push(step.text.replace(/ nimmt (.+) ab$/, ' $1').replace(/ verbraucht /, ' ').replace(/ stößt mehr aus$/, ' ▲'));
+		}
+	}
+	parts.reverse();
+	const shown = parts.length > CHAIN_PARTS ? [...parts.slice(0, 2), '…', ...parts.slice(-2)] : parts;
+	return (skipped ? '→ ' : '') + shown.join(' → ');
+}
+
+// A finding that does not fit completely into the fixed box is hidden rather than shown cut in half.
+function hideCutRows(box) {
+	const bottom = box.getBoundingClientRect().bottom;
+	for (const row of box.children) row.style.visibility = row.getBoundingClientRect().bottom > bottom + 0.5 ? 'hidden' : '';
 }
 
 // Ticker: shows the newest event, then the recent ones in turn. A new event is shown at once and flashes.
