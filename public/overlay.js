@@ -6,6 +6,9 @@ const params = new URLSearchParams(location.search);
 const count = params.has('products') ? Number(params.get('products')) : 6;
 const fixedIds = (params.get('ids') || '').split(',').filter(Boolean);
 const showTicker = params.get('ticker') !== '0';
+const mode = fixedIds.length ? 'pinned' : params.get('mode') || 'anomalies';
+const anomalyCount = params.has('anomalies') ? Number(params.get('anomalies')) : 3;
+document.getElementById(mode === 'pinned' ? 'oanomalies' : 'oproducts').remove();
 const scale = Number(params.get('scale')) || 1;
 document.documentElement.style.setProperty('--scale', scale);
 if (params.get('layout') === 'row') document.body.classList.add('layout-row');
@@ -63,6 +66,7 @@ function render() {
 			$('oproducts').replaceChildren();
 		}
 	}
+	if (mode !== 'pinned') return;
 	const byId = new Map(state.pinned.map((p) => [p.id, p]));
 	const ids = (fixedIds.length ? fixedIds : state.pinned.map((p) => p.id)).filter((id) => byId.has(id) || state.stats[id]).slice(0, count);
 	const box = $('oproducts');
@@ -101,6 +105,26 @@ function render() {
 			row.badge.className = 'obadge level-' + warning.level;
 		}
 	});
+}
+
+// Anomalies: lamp, what happened and the cause, for the most important ones.
+function renderAnomalies(data) {
+	const box = $('oanomalies');
+	if (!box) return;
+	box.replaceChildren();
+	const groups = data.groups.filter((g) => g.level !== 'info').slice(0, anomalyCount);
+	if (data.date && groups.length === 0) {
+		const ok = el('div', 'oanom lvl-good');
+		ok.append(el('i', 'olamp-s'), el('span', 'otext', 'Keine Auffälligkeiten'));
+		box.append(ok);
+	}
+	for (const g of groups) {
+		const row = el('div', 'oanom lvl-' + g.level);
+		const text = el('div', 'otext');
+		text.append(el('div', 'ohl', g.headline), el('div', 'ocause', g.title + (g.anomalies.length > 1 ? ' · ' + g.anomalies.length + ' Produkte' : '')));
+		row.append(el('i', 'olamp-s'), text);
+		box.append(row);
+	}
 }
 
 // Ticker: shows the newest event, then the recent ones in turn. A new event is shown at once and flashes.
@@ -148,6 +172,7 @@ function connect() {
 		render();
 	});
 	source.addEventListener('log', (event) => onLog(JSON.parse(event.data)));
+	source.addEventListener('anomalies', (event) => renderAnomalies(JSON.parse(event.data)));
 	source.onerror = () => {
 		$('olamp').classList.add('off');
 		if (source.readyState === EventSource.CLOSED) setTimeout(connect, 10000);

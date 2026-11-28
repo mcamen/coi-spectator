@@ -9,9 +9,12 @@
 <body>
 <!--
 	Stream overlay for OBS: add a Browser source with this page and a transparent background.
-	Options in the address, e.g. overlay.html?products=6&ticker=1&layout=column
-	  products=N        number of pinned products (default 6, 0 hides the list)
-	  ids=A,B,C         these product ids instead of the pinned ones
+	Options in the address, e.g. overlay.html?mode=anomalies&anomalies=3
+	  mode=anomalies    the most important anomalies with their cause (default)
+	  mode=pinned       the pinned products with values instead
+	  anomalies=N       number of anomalies (default 3)
+	  products=N        number of pinned products in mode=pinned (default 6)
+	  ids=A,B,C         these product ids, implies mode=pinned
 	  ticker=0          hides the event ticker
 	  layout=row        products side by side instead of below each other
 	  scale=1.25        makes everything larger or smaller
@@ -24,6 +27,7 @@
 		<span id="ospeed" class="ospeed">–</span>
 		<i id="olamp" class="olamp off"></i>
 	</div>
+	<div id="oanomalies" class="oanomalies"></div>
 	<div id="oproducts" class="oproducts"></div>
 	<div id="oticker" class="oticker"><span id="otext"></span></div>
 </div>

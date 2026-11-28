@@ -10,6 +10,7 @@ const zlib = require('zlib');
 const { Watcher } = require('./watch');
 const { buildFlows, settlementNeeds } = require('./flows');
 const { Timelapse } = require('./timelapse');
+const { detectAnomalies } = require('./anomalies');
 
 const cfg = {
 	game: (process.env.GAME_URL || 'http://127.0.0.1:3073').replace(/\/+$/, ''),
@@ -31,6 +32,7 @@ const cfg = {
 	timelapseSize: process.env.TIMELAPSE_SIZE || '640x360',
 	timelapseMax: Number(process.env.TIMELAPSE_MAX || 2000),
 	watchMs: Number(process.env.WATCH_MS || 10000),
+	anomalyMs: Number(process.env.ANOMALY_MS || 15000),
 };
 cfg.timelapse = cfg.timelapse && cfg.screenshot;
 
@@ -161,6 +163,8 @@ async function poll() {
 			icons.clear();
 			knownIds = null;
 			watcher.reset();
+			anomalySeen.clear();
+			anomalies = { date: null, groups: [] };
 			loadLog(info.gameId);
 		}
 		if (lastSessionId === null) loadLog(info.gameId);
@@ -234,6 +238,84 @@ async function watch() {
 		console.warn('[events]', e.message);
 	}
 	setTimeout(watch, cfg.watchMs);
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Anomaly detection over all products, see anomalies.js. A finding goes into the event log once it was seen in two
+// checks in a row, and leaves it as resolved after two checks without it, so short flickers stay quiet.
+
+let anomalies = { date: null, groups: [] };
+let anomaliesPayload = '';
+const anomalySeen = new Map();   // rootKey -> { count, announced, group }
+const CONFIRM_CHECKS = 2;
+
+async function checkAnomalies() {
+	try {
+		const needed = ['products', 'stats', 'history', 'sources'];
+		if (state.online && !needed.some((k) => missing.includes(k))) {
+			const [catalog, stats, history, ...src] = await Promise.all([
+				gameGet('/api/v1/products', 30000),
+				gameGet('/api/v1/products/stats', 4000),
+				gameGet('/api/v1/products/history?resolution=month&series=produced,consumed&count=8', 30000),
+				...['thisMonth', 'lastMonth', 'thisYear', 'lastYear'].map((p) => gameGet('/api/v1/products/sources?period=' + p, 30000)),
+			]);
+			const groups = detectAnomalies({
+				info: state.info, catalog: catalog.products, stats: stats.products, history,
+				sources: { thisMonth: src[0], lastMonth: src[1], thisYear: src[2], lastYear: src[3] },
+			});
+			anomalies = { date: state.info.date, groups };
+			announceAnomalies(groups);
+			broadcastAnomalies();
+		}
+	} catch (e) {
+		console.warn('[anomalies]', e.message);
+	}
+	setTimeout(checkAnomalies, cfg.anomalyMs);
+}
+
+function announceAnomalies(groups) {
+	const now = new Map(groups.map((g) => [g.rootKey, g]));
+	const events = [];
+	for (const [key, g] of now) {
+		const seen = anomalySeen.get(key) || { count: 0, missed: 0, announced: false };
+		seen.count++;
+		seen.missed = 0;
+		seen.group = g;
+		anomalySeen.set(key, seen);
+		if (!seen.announced && seen.count >= CONFIRM_CHECKS && g.level !== 'info') {
+			seen.announced = true;
+			const more = g.anomalies.length > 1 ? ' (betrifft ' + g.anomalies.length + ' Produkte)' : '';
+			events.push({ t: Date.now(), date: state.info.date, level: g.level, kind: 'anomaly', productId: g.rootId || g.anomalies[0].id,
+				text: g.headline + ' – ' + g.cause.text + more });
+		}
+	}
+	for (const [key, seen] of anomalySeen) {
+		if (now.has(key)) continue;
+		seen.missed++;
+		if (seen.missed >= CONFIRM_CHECKS) {
+			anomalySeen.delete(key);
+			if (seen.announced) {
+				events.push({ t: Date.now(), date: state.info.date, level: 'good', kind: 'resolved', productId: seen.group.rootId || seen.group.anomalies[0].id,
+					text: 'Behoben: ' + seen.group.headline + '.' });
+			}
+		}
+	}
+	if (events.length) {
+		log = log.concat(events).slice(-LOG_SIZE);
+		saveLog();
+		broadcastLog();
+	}
+}
+
+function anomaliesMessage() {
+	return 'event: anomalies\ndata: ' + JSON.stringify(anomalies) + '\n\n';
+}
+
+function broadcastAnomalies() {
+	const payload = anomaliesMessage();
+	if (payload === anomaliesPayload) return;
+	anomaliesPayload = payload;
+	for (const res of streams) res.write(payload);
 }
 
 function logPayload() {
@@ -418,6 +500,7 @@ async function handleApi(url, req, res) {
 		});
 		res.write('retry: 3000\nevent: state\ndata: ' + JSON.stringify(state) + '\n\n');
 		res.write(logPayload());
+		res.write(anomaliesMessage());
 		streams.add(res);
 		req.on('close', () => streams.delete(res));
 		return;
@@ -444,6 +527,8 @@ async function handleApi(url, req, res) {
 			return sendJson(res, 200, state);
 		case '/api/log':
 			return sendJson(res, 200, { gameId: logGameId, events: log });
+		case '/api/anomalies':
+			return sendJson(res, 200, anomalies);
 		case '/api/products':
 			requireRoute('products');
 			return sendJson(res, 200, await gameGet('/api/v1/products', 30000));
@@ -656,5 +741,6 @@ server.listen(cfg.port, cfg.host, () => {
 	console.log('Spectator dashboard: http://localhost:' + cfg.port + '/  (game: ' + cfg.game + ')');
 	poll();
 	setTimeout(watch, cfg.watchMs);
+	setTimeout(checkAnomalies, 3000);
 	startFunnel();   // only once the port is ours, never in front of another program
 });

@@ -46,6 +46,7 @@ function connect() {
 		state = JSON.parse(event.data);
 		render();
 	});
+	source.addEventListener('anomalies', (event) => onAnomalies(JSON.parse(event.data)));
 	source.addEventListener('log', (event) => {
 		eventLog = JSON.parse(event.data);
 		renderLog();
@@ -370,6 +371,7 @@ async function loadCatalog() {
 	try {
 		catalog = (await getJson('/api/products')).products;
 		names = new Map(catalog.map((p) => [p.id, p.name]));
+		renderAnomalies();   // they may have arrived before the names
 		refreshAll();
 	} catch (e) { /* retried on next session change */ }
 }
@@ -652,6 +654,7 @@ function renderOverview() {
 		kpis.append(kpi('Spielzeit', 'J' + year + ' M' + month + ' T' + day));
 		kpis.append(kpi('Geschwindigkeit', info.isPaused ? 'Pausiert' : info.speed + '×', info.isPaused));
 	}
+	kpis.append(kpi('Auffälligkeiten', String(anomalyCount()), anomalyCount() > 0));
 	kpis.append(kpi('Freigeschaltete Produkte', String(catalog.length)));
 	kpis.append(kpi('Produkte in Bewegung', String(active.length)));
 	const shortages = renderShortages(rows);
@@ -693,6 +696,7 @@ function openDetail(id, name) {
 	if (!$('#detail').open) $('#detail').showModal();
 	$('#detail').scrollTop = 0;
 	updateDetailValues();
+	renderDetailAnomaly();
 	loadDetail();
 	clearInterval(detailTimer);
 	detailTimer = setInterval(loadDetail, 10000);

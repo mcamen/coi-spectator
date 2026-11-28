@@ -4,6 +4,8 @@ Read-only "Second Screen" für Captain-of-Industry-Streams (ab Spiel-Update 4.3,
 siehe [docs/web-api.md](docs/web-api.md)). Zuschauer öffnen eine Webseite und sehen live:
 
 - Spieldatum, Geschwindigkeit, Pause
+- **Auffälligkeiten mit Ursache** (oben auf der Übersicht): alle Produkte werden laufend mit ihrem eigenen Normalwert
+  verglichen und Ausreißer im Produktionsnetz bis zur Ursache zurückverfolgt (siehe unten)
 - eine **Übersicht** (Startseite): Spielzeit, Kennzahlen, **Ereignisprotokoll** (Engpässe, leere und volle Lager,
   Freischaltungen, Meilensteine, neues Jahr, Pause), **Versorgung der Siedlungen** (Bedarf, Deckung, Reichweite),
   **Umweltbelastung** (Luft- und Wasserverschmutzung mit Trend) sowie eine **Top 10 des Materialverbrauchs** (mit
@@ -60,17 +62,49 @@ Dann `http://localhost:8080/`. Das Spiel muss laufen, die Web-API ist per Standa
 | `TIMELAPSE_MAX` | `2000` | Höchstzahl Bilder pro Spielstand, älteste werden gelöscht |
 | `DATA_DIR` | `data/` | Ablage für Zeitraffer und Ereignisprotokoll (pro Spielstand) |
 | `WATCH_MS` | `10000` | Wie oft der Server auf Ereignisse prüft |
+| `ANOMALY_MS` | `15000` | Wie oft der Server auf Auffälligkeiten prüft |
+
+## Auffälligkeiten und Ursachen
+
+Der Server prüft alle 15 Sekunden **alle** freigeschalteten Produkte, nicht nur die angehefteten
+(`server/anomalies.js`).
+
+**Erkennung.** Normalwert ist der Median der sechs abgeschlossenen Monate vor dem letzten, die Streuung eine robuste
+Abweichung (MAD). Verglichen wird der Schnitt aus letztem und laufendem Monat. So lösen Chargen-Produktion
+(0, 26, 0, 13 …) und kleine Mengen keinen Alarm aus. Erkannt werden:
+
+| Art | Bedingung |
+|---|---|
+| Produktion gestoppt | jeder Monat vorher > 0, jetzt ≤ 5 % des Normalwerts |
+| Produktionseinbruch | ≥ 50 % unter normal und deutlich außerhalb der üblichen Schwankung |
+| Verbrauchsanstieg | ≥ 60 % über normal **und** die Produktion hält nicht mit (wachsender Verbrauch allein ist Wachstum) |
+| Engpass | Bestand leer oder reicht ≤ 2 Tage (ohne Dampf, Schmelze und andere Durchlaufprodukte) |
+| Umweltbelastung | Verschmutzung ≥ 80 % über normal |
+
+**Ursachensuche.** Vom Symptom aus wird der Hersteller gesucht, der am meisten weniger liefert:
+
+1. Ist das Lager eines Ausgangsprodukts voll (oft ein Nebenprodukt wie Schlacke), steht die Maschine. Nimmt ein
+   Abnehmer dieses Produkts weniger ab, wird die Spur zu ihm weiterverfolgt; das volle Lager ist dann nur die Folge.
+2. Fehlt ein Eingangsprodukt (leer, knapp oder eingebrochen, ohne Vorrat), geht es dort weiter stromaufwärts.
+3. Sonst läuft die Maschine selbst seltener. Die Gründe (Strom, Arbeiter, Wartung, Rechenleistung, abgeschaltet)
+   stehen nicht in den Produktdaten der Web-API, das sagt die Anzeige dann auch so.
+
+Auffälligkeiten mit derselben Ursache werden zu einer Karte zusammengefasst. Ein volles eigenes Lager, das die
+Produktion drosselt, gilt nur als Hinweis. Neue Auffälligkeiten kommen nach zwei Prüfungen in Folge ins
+Ereignisprotokoll, behobene ebenso.
 
 ## OBS-Overlay
 
 In OBS eine **Browser-Quelle** mit `http://localhost:8080/overlay.html` anlegen, Hintergrund bleibt transparent.
-Es zeigt Datum, Geschwindigkeit, die angehefteten Produkte mit Bilanz und Engpass-Warnung sowie das jeweils neueste
-Ereignis als Laufschrift. Optionen in der Adresse, z. B. `overlay.html?products=4&layout=row&scale=1.2`:
+Es zeigt Datum, Geschwindigkeit, die wichtigsten Auffälligkeiten mit Ursache und das jeweils neueste Ereignis als
+Laufschrift. Optionen in der Adresse, z. B. `overlay.html?anomalies=2&scale=1.2`:
 
 | Option | Wirkung |
 |---|---|
-| `products=N` | Anzahl der Produkte (Standard 6, `0` blendet die Liste aus) |
-| `ids=Product_Iron,Product_Steel` | diese Produkte statt der angehefteten |
+| `anomalies=N` | Anzahl der Auffälligkeiten (Standard 3) |
+| `mode=pinned` | statt Auffälligkeiten die angehefteten Produkte mit Werten |
+| `products=N` | Anzahl der Produkte bei `mode=pinned` (Standard 6) |
+| `ids=Product_Iron,Product_Steel` | diese Produkte, schaltet auf `mode=pinned` |
 | `ticker=0` | Ereignis-Laufschrift ausblenden |
 | `layout=row` | Produkte nebeneinander statt untereinander |
 | `scale=1.25` | alles größer oder kleiner |
@@ -94,13 +128,16 @@ Ereignis als Laufschrift. Optionen in der Adresse, z. B. `overlay.html?products=
 ## Struktur
 
 - `server/server.js` – Proxy, Cache, SSE, statische Dateien, Tailscale Funnel
+- `server/anomalies.js` – Auffälligkeiten über alle Produkte und Ursachensuche
 - `server/watch.js` – erkennt Ereignisse für das Protokoll
 - `server/flows.js` – Produktionsnetz (Rezepte, Ein- und Ausgänge) und Siedlungsbedarf aus den Herkunftsdaten
 - `server/timelapse.js` – Zeitraffer-Aufnahme
 - `public/` – Frontend (Vanilla JS, keine Build-Schritte): `app.js` Grundgerüst, `extras.js` Protokoll, Siedlung,
-  Umwelt, Lieferkette, Meilensteine, Zeitraffer; `overlay.*` OBS-Overlay
+  Umwelt, Lieferkette, Meilensteine, Zeitraffer; `anomalies.js` Auffälligkeiten; `overlay.*` OBS-Overlay
 - `data/` – Laufzeitdaten (nicht im Repository)
 - `tools/mock-game.js` – Ersatz für die Spiel-API mit erfundenen Daten, um ohne laufendes Spiel am Dashboard zu
   arbeiten (`node tools/mock-game.js`, dann den Server mit `GAME_URL=http://127.0.0.1:3999` starten).
-  `MOCK_MISSING=/api/v1/products/sources` lässt Routen weg, um den Hinweis für fehlende Daten zu testen.
+  `MOCK_MISSING=/api/v1/products/sources` lässt Routen weg, um den Hinweis für fehlende Daten zu testen. Der Mock
+  enthält einen Störfall (Kohlemine liefert kaum, Schlackenlager voll) für die Ursachensuche, `MOCK_INCIDENT=0`
+  schaltet ihn ab.
 - `docs/` – Erkenntnisse zum Web-API, Rohdaten in `docs/raw/`

@@ -23,10 +23,10 @@
 
 <nav id="tabs">
 	<button data-tab="overview" class="active">Übersicht</button>
-	<button data-tab="pinned">Angeheftet</button>
 	<button data-tab="trends">Verläufe</button>
 	<button data-tab="milestones">Meilensteine</button>
 	<button data-tab="all">Alle Produkte</button>
+	<button data-tab="pinned">Angeheftet</button>
 	<button data-tab="live" id="liveTab" hidden>Live-Bild</button>
 	<button data-tab="timelapse" id="timelapseTab" hidden>Zeitraffer</button>
 </nav>
@@ -41,6 +41,13 @@
 			<button data-ov="lastMonth">Letzter Monat</button>
 		</div>
 		<div class="panels">
+			<div class="panel wide">
+				<h3>Auffälligkeiten und ihre Ursachen</h3>
+				<div id="anomalies" class="anomalies"></div>
+				<p class="note">Alle Produkte werden mit ihrem eigenen Normalwert verglichen (Median der sechs Monate davor) und
+					Ausreißer bis zur Ursache im Produktionsnetz zurückverfolgt. Gleiche Ursache, eine Karte. Wachsender Verbrauch
+					zählt nur, wenn die Produktion nicht mithält.</p>
+			</div>
 			<div class="panel wide">
 				<h3>Ereignisprotokoll</h3>
 				<div id="eventLog" class="log"></div>
@@ -168,6 +175,7 @@
 		<button id="dClose" aria-label="Schließen">✕</button>
 	</div>
 	<div class="dvalues" id="dValues"></div>
+	<div id="dAnomaly" hidden></div>
 	<div class="switch" id="resSwitch">
 		<button data-res="day">Tage</button>
 		<button data-res="month" class="active">Monate</button>
@@ -199,5 +207,6 @@
 
 <script src="app.js"></script>
 <script src="extras.js"></script>
+<script src="anomalies.js"></script>
 </body>
 </html>

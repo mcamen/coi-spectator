@@ -25,7 +25,7 @@ const PRODUCTS = [
 	['Limestone', 'Kalkstein', 'loose'], ['Cement', 'Zement', 'countable'], ['ConstructionParts', 'Konstruktionsteile', 'countable'],
 	['Electronics', 'Elektronik', 'countable'], ['Exhaust', 'Abgas', 'fluid'], ['ChemicalFuel', 'Chemischer Treibstoff', 'countable'],
 	['Virtual_PollutedAir', 'Luftverschmutzung', 'virtual'], ['Virtual_PollutedWater', 'Wasserverschmutzung', 'virtual'],
-	['WasteWater', 'Abwasser', 'fluid'], ['RocketPart', 'Raketenteile', 'countable'],
+	['WasteWater', 'Abwasser', 'fluid'], ['RocketPart', 'Raketenteile', 'countable'], ['Slag', 'Schlacke', 'loose'],
 ].map(([id, name, kind]) => ({ id: 'Product_' + id, name, kind, isUnlocked: id !== 'RocketPart' }));
 const P = Object.fromEntries(PRODUCTS.map((p) => [p.id.slice(8), p.id]));
 
@@ -33,7 +33,7 @@ const P = Object.fromEntries(PRODUCTS.map((p) => [p.id.slice(8), p.id]));
 const RECIPES = [
 	['IronSmelting', 'Eisenschmelze', 'Hochofen', { IronOre: 2400, Coal: 900 }, { Iron: 1200, Exhaust: 600 }],
 	['SteelMaking', 'Eisen + Sauerstoff → Stahl', 'Sauerstoffofen', { Iron: 900, Oxygen: 450 }, { Steel: 800 }],
-	['CopperSmelting', 'Kupfererz + Kohle → Kupfer', 'Hochofen', { CopperOre: 1200, Coal: 400 }, { Copper: 600, Exhaust: 300 }],
+	['CopperSmelting', 'Kupfererz + Kohle → Kupfer + Schlacke', 'Kupferofen', { CopperOre: 1200, Coal: 400 }, { Copper: 600, Exhaust: 300, Slag: 200 }],
 	['Electrolysis', 'Wasser → Wasserstoff + Sauerstoff', 'Elektrolyseur', { Water: 1600 }, { Hydrogen: 800, Oxygen: 800 }],
 	['Boiler', 'Wasser + Kohle → Dampf (Hochdruck)', 'Heizkessel', { Water: 2000, Coal: 700 }, { SteamHi: 2000, Exhaust: 700 }],
 	['FlourMill', 'Mais → Mehl', 'Mühle', { Corn: 900 }, { Flour: 800 }],
@@ -61,6 +61,7 @@ const ENTITIES = [
 	['SettlementWasteModule', 'Abwasserentsorgung', { WasteWater: 700 }, null],
 	['Trucks', 'Fahrzeuge', null, { Diesel: 820 }],
 	['Construction', 'Baustellen', null, { ConstructionParts: 380, Steel: 760 }],
+	['SlagDump', 'Schlackenhalde', null, { Slag: 190 }],
 ];
 const IMPORTS = { MedicalSupplies: 60, Wood: 200 };
 
@@ -83,8 +84,32 @@ const NAMES = Object.fromEntries([
 ]);
 
 const total = (list) => list.reduce((sum, r) => sum + r.quantity, 0);
+
+// An incident in the last month and the running one: the coal mine delivers little, so the blast furnace and the
+// steel plant run short; independently the slag storage is full and blocks the copper smelter.
+const INCIDENT = { 'e:MineTower>Product_Coal': 0.15, 'r:Recipe_IronSmelting': 0.35, 'r:Recipe_SteelMaking': 0.4, 'r:Recipe_CopperSmelting': 0.2, 'e:Construction': 0.5 };
+const incidentOn = process.env.MOCK_INCIDENT !== '0';
+
+function rowKey(r, productId) {
+	return r.recipe ? 'r:' + r.recipe : 'e:' + r.entity + (INCIDENT['e:' + r.entity + '>' + productId] ? '>' + productId : '');
+}
+
+// Monthly quantity of one source row in month m (months - 1 is the running month, counted in full here).
+function rowAt(r, productId, m) {
+	const recent = incidentOn && m >= months - 2;
+	const factor = recent ? INCIDENT[rowKey(r, productId)] ?? 1 : 1;
+	return Math.round(r.quantity * monthFactor(productId, m) * factor);
+}
+
+function sumAt(productId, side, m) {
+	return rows[productId][side].reduce((sum, r) => sum + rowAt(r, productId, m), 0);
+}
+
+function progress() {
+	return (Number(gameInfo().date.split('-')[2]) - 0.5) / 30;
+}
 const startedAt = Date.now();
-const SHORT = { Coal: 0.25, Diesel: 0.4, MedicalSupplies: 2.5 };   // stock in months of consumption, low ones run short
+const SHORT = { Coal: 0.25, Iron: 0.15, Diesel: 0.4, MedicalSupplies: 2.5 };   // stock in months of consumption, low ones run short
 
 function monthFactor(id, m) {
 	return growth(m) * (0.9 + ((id.length * 7 + m * 13) % 10) / 50);
@@ -92,18 +117,17 @@ function monthFactor(id, m) {
 
 function stats(p) {
 	const r = rows[p.id];
-	const progress = 0.45;
 	const produced = total(r.produced), consumed = total(r.consumed);
-	const at = (m, v) => Math.round(v * monthFactor(p.id, m));
-	const year = (v) => Array.from({ length: 12 }, (_, i) => at(months - 13 + i, v)).reduce((a, b) => a + b, 0);
+	const year = (side) => Array.from({ length: 12 }, (_, i) => sumAt(p.id, side, months - 13 + i)).reduce((a, b) => a + b, 0);
 	const stock = Math.round(Math.max(consumed, produced) * (SHORT[p.id.slice(8)] ?? 1.5));
 	const drift = (Date.now() - startedAt) / 1000;
 	const quantity = Math.max(0, Math.round(stock - (SHORT[p.id.slice(8)] ? drift * consumed / 900 : 0)));
-	const capacity = p.kind === 'virtual' ? 0 : Math.round(stock * (p.id.endsWith('Cement') ? 1 : 1.6));
+	const full = p.id.endsWith('Slag') || p.id.endsWith('Cement');
+	const capacity = p.kind === 'virtual' || p.id.endsWith('SteamHi') ? 0 : full ? quantity : Math.round(stock * 1.6);
 	return {
 		quantity, stored: Math.min(quantity, capacity), storageCapacity: capacity,
-		produced: [Math.round(at(months - 1, produced) * progress), at(months - 2, produced), year(produced), year(produced), Math.round(produced * 40 + (p.id.endsWith('Iron') ? 990000 - 1200 * 40 + drift * 400 : 0))],
-		consumed: [Math.round(at(months - 1, consumed) * progress * (SHORT[p.id.slice(8)] ? 1.6 : 1)), at(months - 2, consumed), year(consumed), year(consumed), consumed * 40],
+		produced: [Math.round(sumAt(p.id, 'produced', months - 1) * progress()), sumAt(p.id, 'produced', months - 2), year('produced'), year('produced'), Math.round(produced * 40 + (p.id.endsWith('Iron') ? 990000 - 1200 * 40 + drift * 400 : 0))],
+		consumed: [Math.round(sumAt(p.id, 'consumed', months - 1) * progress() * (SHORT[p.id.slice(8)] ? 1.6 : 1)), sumAt(p.id, 'consumed', months - 2), year('consumed'), year('consumed'), consumed * 40],
 	};
 }
 
@@ -161,15 +185,20 @@ http.createServer((req, res) => {
 			const series = (q.get('series') || 'produced,consumed').split(',');
 			const of = (p, s, m) => {
 				const r = rows[p.id];
-				if (s === 'produced' || s === 'consumed') return Math.round(total(r[s]) * monthFactor(p.id, m));
+				if (s === 'produced' || s === 'consumed') return Math.round(sumAt(p.id, s, m) * (m === months - 1 ? progress() : 1));
 				return Math.round(Math.max(total(r.produced), total(r.consumed)) * (1 + Math.sin(m / 3 + p.id.length) * 0.4) * (s === 'stored' ? 0.8 : 1));
 			};
 			const slice = (p) => Object.fromEntries(series.map((s) => [s, Array.from({ length: count + 1 }, (_, i) => of(p, s, months - 1 - count + i))]));
 			return json({ resolution: q.get('resolution') || 'month', start: '1964-5-1', products: Object.fromEntries(list.map((p) => [p.id, slice(p)])), unknownIds: [] });
 		}
 		case '/api/v1/products/sources': {
+			const period = q.get('period') || 'lastMonth';
+			const monthsOf = { thisMonth: [months - 1], lastMonth: [months - 2],
+				thisYear: Array.from({ length: 5 }, (_, i) => months - 5 + i), lastYear: Array.from({ length: 12 }, (_, i) => months - 17 + i),
+				lifetime: Array.from({ length: months }, (_, i) => i) }[period] || [months - 2];
 			const side = (p, key) => {
-				const r = [...rows[p.id][key]].sort((a, b) => b.quantity - a.quantity);
+				const r = rows[p.id][key].map((row) => ({ ...row, quantity: monthsOf.reduce((sum, m) => sum + rowAt(row, p.id, m) * (m === months - 1 ? progress() : 1), 0) }))
+					.map((row) => ({ ...row, quantity: Math.round(row.quantity) })).filter((row) => row.quantity > 0).sort((a, b) => b.quantity - a.quantity);
 				return { total: total(r), rows: r };
 			};
 			return json({

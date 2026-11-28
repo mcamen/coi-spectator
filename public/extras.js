@@ -432,7 +432,7 @@ $('#tlSpeed').onclick = (event) => {
 
 function onExtrasTab(tab) {
 	if (tab !== 'timelapse') setPlaying(false);
-	if (tab === 'overview') { loadSettlement(); loadPollution(); renderLog(); }
+	if (tab === 'overview') { loadSettlement(); loadPollution(); renderLog(); renderAnomalies(); }
 	if (tab === 'milestones') loadMilestones();
 	if (tab === 'timelapse') loadTimelapse();
 }

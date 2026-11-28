@@ -303,3 +303,35 @@ h4 { margin: 0.6em 0 0.3em; font-family: var(--mono); font-size: 0.7em; letter-s
 .tl-controls .switch { margin: 0; }
 #tlPlay { background: var(--brand); color: var(--on-brand); border: 0; border-radius: 2px; padding: 0.5em 1.1em; font-family: var(--mono); font-weight: 700; letter-spacing: 0.08em; cursor: pointer; }
 #tlSlider { flex: 1; min-width: 10em; accent-color: var(--brand); }
+
+/* ------------------------------------------------------------------------------------------------------------------
+   Anomalies */
+.anomalies { display: grid; gap: 0.7em; }
+.acard { border: 1px solid var(--line); border-left: 3px solid var(--muted); background: #0d0f10; padding: 0.6em 0.8em; }
+.acard.lvl-bad { border-left-color: var(--bad); }
+.acard.lvl-warn { border-left-color: var(--warn); }
+.acard.lvl-info { border-left-color: #7fb6d9; }
+.ahead { display: flex; flex-wrap: wrap; align-items: center; gap: 0.3em 0.7em; font-family: var(--mono); font-size: 0.72em; letter-spacing: 0.1em; text-transform: uppercase; }
+.alamp { width: 0.65em; height: 0.65em; border-radius: 50%; background: var(--muted); flex: none; }
+.lvl-bad .alamp { background: var(--bad); box-shadow: 0 0 7px 1px var(--bad); animation: alarm 1s steps(2, jump-none) infinite; }
+.lvl-warn .alamp { background: var(--warn); box-shadow: 0 0 7px 1px var(--warn); }
+.lvl-info .alamp { background: #7fb6d9; }
+.alevel { font-weight: 700; }
+.lvl-bad .alevel { color: var(--bad); } .lvl-warn .alevel { color: var(--warn); } .lvl-info .alevel { color: #7fb6d9; }
+.atitle { color: var(--text); }
+.acount { margin-left: auto; color: var(--muted); }
+.aheadline { font-size: 1.15em; font-weight: 600; margin: 0.35em 0 0.1em; }
+.acard.small .aheadline { font-size: 1em; }
+.acause { margin: 0.2em 0 0.5em; color: #c9ccc9; font-size: 0.9em; }
+.alist { display: grid; gap: 0.35em; }
+.arow { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.2em 1em; padding-top: 0.35em; border-top: 1px dashed var(--line); }
+.achain { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.2em 0.45em; font-size: 0.88em; }
+.aarrow { color: var(--muted); }
+.astep-text { color: var(--text); font-family: var(--mono); font-size: 0.9em; }
+.astep-machine { color: var(--muted); font-family: var(--mono); font-size: 0.9em; }
+.ametric { margin-left: auto; color: var(--muted); font-family: var(--mono); font-size: 0.78em; }
+.aok { display: flex; align-items: center; gap: 0.7em; padding: 0.6em 0.2em; color: var(--good); font-family: var(--mono); font-size: 0.85em; }
+.aok .alamp { background: var(--good); box-shadow: 0 0 7px 1px var(--good); }
+.ainfo summary { cursor: pointer; color: var(--muted); font-family: var(--mono); font-size: 0.78em; letter-spacing: 0.06em; padding: 0.3em 0; }
+.ainfo .acard { margin-top: 0.5em; }
+.dAnomaly { display: grid; gap: 0.5em; margin: 0.5em 0 0.8em; }

@@ -1,6 +1,5 @@
 'use strict';
-// Turns successive snapshots of the game into events for the ticker: a product runs empty or short, a storage is
-// full, a product gets unlocked, a production milestone is reached, the year changes, the game pauses.
+// Turns successive snapshots of the game into events for the ticker: a product runs short, a storage is full, a product gets unlocked, a production milestone is reached, the year changes, the game pauses.
 // The first snapshot of a session is only the baseline, so starting the dashboard does not flood the ticker.
 
 const DAYS_PER_MONTH = 30;
@@ -125,18 +124,10 @@ class Watcher {
 		const worse = (level) => [...now.level]
 			.filter(([id, v]) => v.level === level && (rank[(before.level.get(id) || {}).level] || 0) < rank[level])
 			.map(([id]) => id);
-		grouped('empty', 'bad', worse('empty'),
-			(id) => name(id) + ' ist leer.',
-			(n, list) => n + ' Produkte sind leer: ' + list + '.');
-		grouped('critical', 'bad', worse('critical'),
-			(id) => name(id) + ' reicht nur noch ' + daysText(now.level.get(id).days) + '.',
-			(n, list) => n + ' Produkte reichen nur noch wenige Tage: ' + list + '.');
+		// Empty and critical stocks are reported by the anomaly detection, together with their cause.
 		grouped('warn', 'warn', worse('warn'),
 			(id) => name(id) + ' wird knapp: noch etwa ' + daysText(now.level.get(id).days) + '.',
 			(n, list) => n + ' Produkte werden knapp: ' + list + '.');
-		grouped('recovered', 'good', [...before.level].filter(([id, v]) => (v.level === 'empty' || v.level === 'critical') && !now.level.has(id)).map(([id]) => id),
-			(id) => name(id) + ' ist wieder ausreichend vorhanden.',
-			(n, list) => n + ' Engpässe behoben: ' + list + '.');
 		grouped('full', 'warn', [...now.full].filter((id) => !before.full.has(id)),
 			(id) => 'Lager voll: ' + name(id) + '.',
 			(n, list) => n + ' Lager sind voll: ' + list + '.');
