@@ -2,9 +2,11 @@
 // Anomaly detection over all products, with a search for the root cause in the production network.
 //
 // Detection: for every product the recent production and consumption are compared with its own normal level.
-//   normal  = median of the six finished months before the last one, spread = robust deviation (MAD) of those months
-//   current = average of the last month and the running month (extrapolated), or the last month alone early in a month
-// Averaging and the robust spread keep batch production (0, 26, 0, 13 …) from raising alarms.
+//   current = the last two finished months and the running month, the running month weighted by how much of it
+//             has passed (a running month at day 6 counts one fifth of a month, not five times its few days)
+//   normal  = median of the six finished months before those, spread = robust deviation (MAD) of those months
+// The long window and the robust spread keep batch production (0, 26, 0, 13 …) and the first days of a month from
+// raising alarms or making findings flicker.
 //
 // Root cause: starting at the symptom, the producer that lost the most output is looked up in the sources. For a
 // recipe its inputs and its other outputs are checked: an input that is empty or itself produced less leads one step
@@ -14,6 +16,7 @@
 const DAYS_PER_MONTH = 30;
 const BASELINE_MONTHS = 6;
 const MIN_BASELINE_MONTHS = 3;
+const CURRENT_MONTHS = 2;         // finished months in the current level, plus the running month
 const MIN_BASE = 5;               // below this monthly volume a change is noise
 const MIN_DIFF = 4;               // and changes smaller than this, too
 const DROP_REL = -0.5, DROP_Z = -1.5;
@@ -45,8 +48,7 @@ function periodsFor(date) {
 	const yearMonths = month - 1 + elapsed / DAYS_PER_MONTH;
 	return {
 		elapsed,
-		blendRunning: elapsed >= 5,
-		runningScale: DAYS_PER_MONTH / Math.max(elapsed, 1),
+		runningWeight: Math.max(0, Math.min(1, elapsed / DAYS_PER_MONTH)),
 		refPeriod: yearMonths >= 3 ? 'thisYear' : 'lastYear',
 		refScale: yearMonths >= 3 ? 1 / yearMonths : 1 / 12,
 	};
@@ -93,10 +95,11 @@ class Analyzer {
 		return out;
 	}
 
+	// Monthly rows of the last month and the running month together, the running month as far as it has passed.
 	blendRows(sources) {
-		const last = this.scaleRows(sources.lastMonth, 1);
-		if (!this.p.blendRunning) return last;
-		const running = this.scaleRows(sources.thisMonth, this.p.runningScale);
+		const months = 1 + this.p.runningWeight;
+		const last = this.scaleRows(sources.lastMonth, 1 / months);
+		const running = this.scaleRows(sources.thisMonth, 1 / months);
 		const out = {};
 		for (const id of new Set([...Object.keys(last), ...Object.keys(running)])) {
 			out[id] = {};
@@ -105,7 +108,7 @@ class Analyzer {
 				for (const source of [last[id], running[id]]) {
 					for (const r of ((source && source[side]) || new Map()).values()) {
 						const prev = rows.get(r.ref) || { ref: r.ref, quantity: 0, machine: r.machine };
-						prev.quantity += r.quantity / 2;
+						prev.quantity += r.quantity;
 						rows.set(r.ref, prev);
 					}
 				}
@@ -165,11 +168,10 @@ class Analyzer {
 		if (this.levels.has(key)) return this.levels.get(key);
 		let result = null;
 		const values = this.history[id] && this.history[id][series];
-		if (values && values.length >= 2) {
-			const running = values[values.length - 1] * this.p.runningScale;
-			const last = values[values.length - 2];
-			const current = this.p.blendRunning ? (last + running) / 2 : last;
-			const window = values.slice(0, -2).slice(-BASELINE_MONTHS);
+		if (values && values.length >= CURRENT_MONTHS + 1) {
+			const recent = values.slice(-(CURRENT_MONTHS + 1));
+			const current = recent.reduce((a, b) => a + b, 0) / (CURRENT_MONTHS + this.p.runningWeight);
+			const window = values.slice(0, -(CURRENT_MONTHS + 1)).slice(-BASELINE_MONTHS);
 			if (window.length >= MIN_BASELINE_MONTHS) {
 				const base = median(window);
 				const mad = median(window.map((v) => Math.abs(v - base))) * 1.4826;

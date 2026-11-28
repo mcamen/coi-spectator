@@ -165,6 +165,7 @@ async function poll() {
 			watcher.reset();
 			anomalySeen.clear();
 			anomalies = { date: null, groups: [] };
+			anomaliesShape = '';
 			loadLog(info.gameId);
 		}
 		if (lastSessionId === null) loadLog(info.gameId);
@@ -241,13 +242,25 @@ async function watch() {
 }
 
 // ---------------------------------------------------------------------------------------------------------------
-// Anomaly detection over all products, see anomalies.js. A finding goes into the event log once it was seen in two
-// checks in a row, and leaves it as resolved after two checks without it, so short flickers stay quiet.
+// Anomaly detection over all products, see anomalies.js.
+//
+// What viewers see is calmed down on purpose, the overlay should not twitch with every check:
+//   - a finding is shown once it was found in CONFIRM_CHECKS checks in a row (with 15 s checks about 45 s),
+//   - it stays until it was missing in RELEASE_CHECKS checks in a row (about 2 minutes),
+//   - the published list changes at once only when a finding appears, goes or changes its severity; the numbers in
+//     it are refreshed at most every ANOMALY_PUBLISH_MS (1 minute),
+//   - the order is by severity and then by first appearance, so the rows do not swap places.
+// The same rules decide when a finding goes into the event log and when it is logged as resolved.
 
 let anomalies = { date: null, groups: [] };
 let anomaliesPayload = '';
-const anomalySeen = new Map();   // rootKey -> { count, announced, group }
-const CONFIRM_CHECKS = 2;
+let anomaliesShape = '';
+let anomaliesPublishedAt = 0;
+const anomalySeen = new Map();   // rootKey -> { count, missed, confirmed, firstSeen, group }
+const CONFIRM_CHECKS = Number(process.env.ANOMALY_CONFIRM || 3);
+const RELEASE_CHECKS = Number(process.env.ANOMALY_RELEASE || 8);
+const PUBLISH_MS = Number(process.env.ANOMALY_PUBLISH_MS || 60000);
+const LEVEL_RANK = { bad: 3, warn: 2, info: 1 };
 
 async function checkAnomalies() {
 	try {
@@ -256,16 +269,15 @@ async function checkAnomalies() {
 			const [catalog, stats, history, ...src] = await Promise.all([
 				gameGet('/api/v1/products', 30000),
 				gameGet('/api/v1/products/stats', 4000),
-				gameGet('/api/v1/products/history?resolution=month&series=produced,consumed&count=8', 30000),
+				gameGet('/api/v1/products/history?resolution=month&series=produced,consumed&count=10', 30000),
 				...['thisMonth', 'lastMonth', 'thisYear', 'lastYear'].map((p) => gameGet('/api/v1/products/sources?period=' + p, 30000)),
 			]);
 			const groups = detectAnomalies({
 				info: state.info, catalog: catalog.products, stats: stats.products, history,
 				sources: { thisMonth: src[0], lastMonth: src[1], thisYear: src[2], lastYear: src[3] },
 			});
-			anomalies = { date: state.info.date, groups };
-			announceAnomalies(groups);
-			broadcastAnomalies();
+			trackAnomalies(groups);
+			publishAnomalies();
 		}
 	} catch (e) {
 		console.warn('[anomalies]', e.message);
@@ -273,30 +285,33 @@ async function checkAnomalies() {
 	setTimeout(checkAnomalies, cfg.anomalyMs);
 }
 
-function announceAnomalies(groups) {
+function trackAnomalies(groups) {
 	const now = new Map(groups.map((g) => [g.rootKey, g]));
 	const events = [];
+	const productOf = (g) => g.rootId || g.anomalies[0].id;
 	for (const [key, g] of now) {
-		const seen = anomalySeen.get(key) || { count: 0, missed: 0, announced: false };
+		const seen = anomalySeen.get(key) || { count: 0, missed: 0, confirmed: false, firstSeen: Date.now() };
 		seen.count++;
 		seen.missed = 0;
 		seen.group = g;
 		anomalySeen.set(key, seen);
-		if (!seen.announced && seen.count >= CONFIRM_CHECKS && g.level !== 'info') {
-			seen.announced = true;
-			const more = g.anomalies.length > 1 ? ' (betrifft ' + g.anomalies.length + ' Produkte)' : '';
-			events.push({ t: Date.now(), date: state.info.date, level: g.level, kind: 'anomaly', productId: g.rootId || g.anomalies[0].id,
-				text: g.headline + ' – ' + g.cause.text + more });
+		if (!seen.confirmed && seen.count >= CONFIRM_CHECKS) {
+			seen.confirmed = true;
+			if (g.level !== 'info') {
+				const more = g.anomalies.length > 1 ? ' (betrifft ' + g.anomalies.length + ' Produkte)' : '';
+				events.push({ t: Date.now(), date: state.info.date, level: g.level, kind: 'anomaly', productId: productOf(g), text: g.headline + ' – ' + g.cause.text + more });
+			}
 		}
 	}
 	for (const [key, seen] of anomalySeen) {
 		if (now.has(key)) continue;
+		seen.count = 0;   // a finding that comes back must be confirmed again
 		seen.missed++;
-		if (seen.missed >= CONFIRM_CHECKS) {
+		const limit = seen.confirmed ? RELEASE_CHECKS : 1;
+		if (seen.missed >= limit) {
 			anomalySeen.delete(key);
-			if (seen.announced) {
-				events.push({ t: Date.now(), date: state.info.date, level: 'good', kind: 'resolved', productId: seen.group.rootId || seen.group.anomalies[0].id,
-					text: 'Behoben: ' + seen.group.headline + '.' });
+			if (seen.confirmed && seen.group.level !== 'info') {
+				events.push({ t: Date.now(), date: state.info.date, level: 'good', kind: 'resolved', productId: productOf(seen.group), text: 'Behoben: ' + seen.group.headline + '.' });
 			}
 		}
 	}
@@ -305,6 +320,18 @@ function announceAnomalies(groups) {
 		saveLog();
 		broadcastLog();
 	}
+}
+
+function publishAnomalies() {
+	const shown = [...anomalySeen.values()].filter((s) => s.confirmed)
+		.sort((a, b) => LEVEL_RANK[b.group.level] - LEVEL_RANK[a.group.level] || a.firstSeen - b.firstSeen);
+	// Which findings there are and how bad: a change here is published at once, anything else only once a minute.
+	const shape = shown.map((s) => s.group.rootKey + '=' + s.group.level).join('|');
+	if (shape === anomaliesShape && Date.now() - anomaliesPublishedAt < PUBLISH_MS) return;
+	anomaliesShape = shape;
+	anomaliesPublishedAt = Date.now();
+	anomalies = { date: state.info.date, groups: shown.map((s) => s.group) };
+	broadcastAnomalies();
 }
 
 function anomaliesMessage() {

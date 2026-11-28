@@ -63,15 +63,18 @@ Dann `http://localhost:8080/`. Das Spiel muss laufen, die Web-API ist per Standa
 | `DATA_DIR` | `data/` | Ablage für Zeitraffer und Ereignisprotokoll (pro Spielstand) |
 | `WATCH_MS` | `10000` | Wie oft der Server auf Ereignisse prüft |
 | `ANOMALY_MS` | `15000` | Wie oft der Server auf Auffälligkeiten prüft |
+| `ANOMALY_CONFIRM` / `ANOMALY_RELEASE` | `3` / `8` | Prüfungen in Folge, bis eine Auffälligkeit erscheint bzw. verschwindet |
+| `ANOMALY_PUBLISH_MS` | `60000` | Wie oft sich die Zahlen in Overlay und Dashboard höchstens ändern |
 
 ## Auffälligkeiten und Ursachen
 
 Der Server prüft alle 15 Sekunden **alle** freigeschalteten Produkte, nicht nur die angehefteten
 (`server/anomalies.js`).
 
-**Erkennung.** Normalwert ist der Median der sechs abgeschlossenen Monate vor dem letzten, die Streuung eine robuste
-Abweichung (MAD). Verglichen wird der Schnitt aus letztem und laufendem Monat. So lösen Chargen-Produktion
-(0, 26, 0, 13 …) und kleine Mengen keinen Alarm aus. Erkannt werden:
+**Erkennung.** Verglichen wird der aktuelle Stand (die letzten zwei abgeschlossenen Monate plus der laufende Monat,
+dieser nur mit dem Anteil, der schon vergangen ist) mit dem Normalwert (Median der sechs Monate davor) und dessen
+robuster Streuung (MAD). So lösen Chargen-Produktion (0, 26, 0, 13 …), kleine Mengen und die ersten Tage eines Monats
+keinen Alarm aus. Erkannt werden:
 
 | Art | Bedingung |
 |---|---|
@@ -90,8 +93,13 @@ Abweichung (MAD). Verglichen wird der Schnitt aus letztem und laufendem Monat. S
    stehen nicht in den Produktdaten der Web-API, das sagt die Anzeige dann auch so.
 
 Auffälligkeiten mit derselben Ursache werden zu einer Karte zusammengefasst. Ein volles eigenes Lager, das die
-Produktion drosselt, gilt nur als Hinweis. Neue Auffälligkeiten kommen nach zwei Prüfungen in Folge ins
-Ereignisprotokoll, behobene ebenso.
+Produktion drosselt, gilt nur als Hinweis.
+
+**Ruhige Anzeige.** Eine Auffälligkeit erscheint erst, wenn sie in drei Prüfungen in Folge gefunden wurde (rund
+45 Sekunden), und verschwindet erst nach acht Prüfungen ohne sie (rund 2 Minuten). Sofort weitergegeben wird nur,
+wenn eine Auffälligkeit dazukommt, wegfällt oder ihre Stufe wechselt; die Zahlen darin werden höchstens einmal pro
+Minute erneuert. Die Reihenfolge (Schwere, dann Auftreten) bleibt stabil. Nach denselben Regeln kommen
+Auffälligkeiten ins Ereignisprotokoll und werden als behoben gemeldet.
 
 ## OBS-Overlay
 
@@ -99,7 +107,8 @@ In OBS eine **Browser-Quelle** mit `http://localhost:8080/overlay.html` anlegen,
 Die Größe ist fest: Das Overlay füllt genau die Breite und Höhe der Browser-Quelle (z. B. 420 × 280) und ändert sich
 nicht mit dem Inhalt. Zeilen haben eine feste Höhe, zu lange Texte enden mit „…“, was nicht passt, wird abgeschnitten.
 Für drei Auffälligkeiten mit Kopfzeile und Laufschrift reichen etwa 420 × 280 Pixel.
-Es zeigt die wichtigsten Auffälligkeiten und das jeweils neueste Ereignis als Laufschrift, ohne Kopfzeile. Ist die
+Es zeigt die wichtigsten Auffälligkeiten und Ereignisse als Laufschrift (ein neues sofort, ältere wechseln alle
+20 Sekunden), ohne Kopfzeile. Ist die
 Verbindung zum Spiel weg, wird das ganze Overlay blass.
 Jede Auffälligkeit hat drei Zeilen: was passiert ist („Kohle: Produktion −83 %“), die Ursache in Kurzform
 („Ursache: Mine liefert weniger · 3 Produkte“) und den Weg von der Ursache zum Symptom („→ Kohle → Hochofen −36 % →

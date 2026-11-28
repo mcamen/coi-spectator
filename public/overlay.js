@@ -22,7 +22,7 @@ if (!showTicker) document.getElementById('oticker').remove();
 const $ = (id) => document.getElementById(id);
 const nf = new Intl.NumberFormat('de-DE', { maximumFractionDigits: 1 });
 const LEVELS = { good: 'OK', info: 'INFO', warn: 'WARN', bad: 'ALARM' };
-const TICKER_MS = 8000;
+const TICKER_MS = 20000;   // older events take turns this slowly, a new one shows at once
 
 function fmt(v) {
 	if (v === null || v === undefined) return '–';
