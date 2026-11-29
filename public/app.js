@@ -350,17 +350,31 @@ function makeCard(product) {
 
 let activeTab = 'overview';
 const NEEDS_ALL = ['overview', 'trends', 'all', 'milestones'];
+const TABS = ['overview', 'pinned', 'trends', 'milestones', 'all', 'live', 'timelapse'];
+
+// The tab is part of the address (#trends, #milestones …), so a link can open a tab directly.
 $('#tabs').onclick = (event) => {
 	const tab = event.target.dataset && event.target.dataset.tab;
 	if (!tab) return;
+	selectTab(tab);
+	history.replaceState(null, '', tab === 'overview' ? location.pathname + location.search : '#' + tab);
+};
+addEventListener('hashchange', () => selectTab(tabFromAddress()));
+
+function tabFromAddress() {
+	const tab = location.hash.slice(1);
+	return TABS.includes(tab) && !$('[data-tab="' + tab + '"]').hidden ? tab : 'overview';
+}
+
+function selectTab(tab) {
 	activeTab = tab;
 	for (const b of $('#tabs').children) b.classList.toggle('active', b.dataset.tab === tab);
-	for (const name of ['overview', 'pinned', 'trends', 'milestones', 'all', 'live', 'timelapse']) $('#tab-' + name).hidden = name !== tab;
+	for (const name of TABS) $('#tab-' + name).hidden = name !== tab;
 	onExtrasTab(tab);
 	if (NEEDS_ALL.includes(tab)) { renderTable(); renderOverview(); renderTrends(); refreshAll(); }
 	if (tab === 'live') refreshShot();
 	if (tab === 'pinned') updateSparks();   // they cannot be drawn while the tab is hidden
-};
+}
 
 // ------------------------------------------------------------------------------------------------ all products
 
@@ -903,5 +917,6 @@ function drawChart(canvas, labels, series) {
 		$('#liveTab').hidden = !cfg.screenshot;
 		$('#timelapseTab').hidden = !cfg.timelapse;
 	} catch (e) { /* defaults */ }
+	if (tabFromAddress() !== 'overview') selectTab(tabFromAddress());
 	connect();
 })();

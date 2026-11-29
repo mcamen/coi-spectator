@@ -1,6 +1,6 @@
 // Copyright (c) 2026 Marcus Camen <mcamen@mcamen.de>
 'use strict';
-// Turns successive snapshots of the game into events for the ticker: a product runs short, a storage is full, a product gets unlocked, a production milestone is reached, the year changes, the game pauses.
+// Turns successive snapshots of the game into events for the ticker: a product gets unlocked, a production milestone is reached, the year changes, the game pauses.
 // The first snapshot of a session is only the baseline, so starting the dashboard does not flood the ticker.
 
 const DAYS_PER_MONTH = 30;
@@ -126,12 +126,8 @@ class Watcher {
 			.filter(([id, v]) => v.level === level && (rank[(before.level.get(id) || {}).level] || 0) < rank[level])
 			.map(([id]) => id);
 		// Empty and critical stocks are reported by the anomaly detection, together with their cause.
-		grouped('warn', 'warn', worse('warn'),
-			(id) => name(id) + ' wird knapp: noch etwa ' + daysText(now.level.get(id).days) + '.',
-			(n, list) => n + ' Produkte werden knapp: ' + list + '.');
-		grouped('full', 'warn', [...now.full].filter((id) => !before.full.has(id)),
-			(id) => 'Lager voll: ' + name(id) + '.',
-			(n, list) => n + ' Lager sind voll: ' + list + '.');
+		// Running short and full storages are no events of their own: a full storage is normal throttling, and a
+		// shortage only matters when somebody downstream needs the product. The anomaly detection reports those.
 
 		for (const [id, reached] of now.milestone) {
 			if (reached > (before.milestone.get(id) || 0)) {

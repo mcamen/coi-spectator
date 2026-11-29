@@ -192,6 +192,7 @@ async function poll() {
 
 const watcher = new Watcher();
 const LOG_SIZE = 100;
+const OLD_EVENT_KINDS = new Set(['full', 'warn', 'empty', 'critical', 'recovered']);
 let log = [];
 let logGameId = null;
 
@@ -204,7 +205,9 @@ function loadLog(gameId) {
 	log = [];
 	try {
 		const file = logFile(gameId);
-		if (file && fs.existsSync(file)) log = JSON.parse(fs.readFileSync(file, 'utf8')).slice(-LOG_SIZE);
+		// Event kinds that are no longer recorded (full storages, plain shortages without relevance check) are left
+		// out of older logs, too.
+		if (file && fs.existsSync(file)) log = JSON.parse(fs.readFileSync(file, 'utf8')).filter((e) => !OLD_EVENT_KINDS.has(e.kind)).slice(-LOG_SIZE);
 	} catch (e) {
 		console.warn('[events] Protokoll nicht lesbar:', e.message);
 	}

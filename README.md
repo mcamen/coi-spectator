@@ -34,6 +34,49 @@ Farben `--brand` in `public/style.css`). Für einen anderen Kanal Logo und Farbe
 
 Tipp: Der Streamer steuert über das **Anheften im Spiel**, was zuerst angezeigt wird.
 
+## Screenshots
+
+Aufgenommen mit einem laufenden Spielstand (Jahr 264). Die Auffälligkeiten stammen aus dem Test-Mock
+(`tools/mock-game.js`), weil der Spielstand gerade keine hatte.
+
+**Übersicht**: Kennzahlen, Auffälligkeiten, Ereignisprotokoll, Versorgung der Siedlungen, Materialverbrauch,
+Engpässe, volle Lager und Umweltbelastung.
+
+![Übersicht](docs/screenshots/overview.png)
+
+**Auffälligkeiten mit Ursache**: Kupfer wird knapp, weil das volle Schlackenlager den Kupferofen blockiert. Kohle
+reicht nur noch wenige Tage, weil die Mine weniger liefert. Unter jeder Meldung steht, wer betroffen ist.
+
+![Auffälligkeiten](docs/screenshots/anomalies.png)
+
+**Produktdetail mit Lieferkette**: woher Stahl kommt (bis zu drei Stufen zurück) und wozu er verarbeitet wird.
+
+![Produktdetail](docs/screenshots/detail.png)
+
+**Verläufe**: Heatmap der letzten 12 Monate und Bestandsverlauf der angehefteten Produkte.
+
+![Verläufe](docs/screenshots/trends.png)
+
+**Meilensteine** und **Zeitraffer** (ein Bild pro Spielmonat):
+
+![Meilensteine](docs/screenshots/milestones.png)
+
+![Zeitraffer](docs/screenshots/timelapse.png)
+
+**OBS-Overlay** (420 × 280, transparenter Hintergrund), ohne und mit Auffälligkeiten, und die Ansicht auf dem Handy:
+
+<p>
+<img src="docs/screenshots/overlay.png" alt="Overlay ohne Auffälligkeiten" width="420">
+<img src="docs/screenshots/overlay-anomalies.png" alt="Overlay mit Auffälligkeiten" width="420">
+</p>
+<img src="docs/screenshots/mobile.png" alt="Ansicht auf dem Handy" width="300">
+
+Die Bilder lassen sich jederzeit neu aufnehmen, siehe `tools/screenshots.js`:
+
+```bash
+node tools/screenshots.js http://127.0.0.1:8080 docs/screenshots
+```
+
 ## Starten
 
 Benötigt Node.js ≥ 20, keine weiteren Abhängigkeiten.
@@ -163,6 +206,7 @@ zwei Zeilen und verlieren notfalls ihre Mitte; eine Auffälligkeit, die nicht ga
 - `public/` – Frontend (Vanilla JS, keine Build-Schritte): `app.js` Grundgerüst, `extras.js` Protokoll, Siedlung,
   Umwelt, Lieferkette, Meilensteine, Zeitraffer; `anomalies.js` Auffälligkeiten; `overlay.*` OBS-Overlay
 - `data/` – Laufzeitdaten (nicht im Repository)
+- `tools/screenshots.js` – nimmt die Bilder für dieses README mit Chrome oder Edge ohne Fenster auf
 - `tools/mock-game.js` – Ersatz für die Spiel-API mit erfundenen Daten, um ohne laufendes Spiel am Dashboard zu
   arbeiten (`node tools/mock-game.js`, dann den Server mit `GAME_URL=http://127.0.0.1:3999` starten).
   `MOCK_MISSING=/api/v1/products/sources` lässt Routen weg, um den Hinweis für fehlende Daten zu testen. Der Mock
