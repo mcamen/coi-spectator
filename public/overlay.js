@@ -202,7 +202,10 @@ function chainText(group) {
 		steps.pop();
 		skipped = true;
 	}
-	if (skipped && steps.length === 0 && parts[0] === productOf(group.headline)) return '';
+	// Who suffers from it, after a double arrow: "→ Kohle ⇒ Hochofen, Kraftwerk".
+	const affects = (group.anomalies.find((x) => x.affects && x.affects.length) || {}).affects || [];
+	const suffix = affects.length ? ' ⇒ ' + affects.slice(0, 2).join(', ') : '';
+	if (skipped && steps.length === 0 && parts[0] === productOf(group.headline)) return suffix ? suffix.trim() : '';
 	for (const step of steps) {
 		if (step.id) {
 			const [name, state] = step.text.split(': ');
@@ -214,7 +217,7 @@ function chainText(group) {
 	}
 	parts.reverse();
 	const shown = parts.length > CHAIN_PARTS ? [...parts.slice(0, 2), '…', ...parts.slice(-2)] : parts;
-	return (skipped ? '→ ' : '') + shown.join(' → ');
+	return (skipped ? '→ ' : '') + shown.join(' → ') + suffix;
 }
 
 // A finding that does not fit completely into the fixed box is hidden rather than shown cut in half.

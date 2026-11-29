@@ -71,18 +71,24 @@ Dann `http://localhost:8080/`. Das Spiel muss laufen, die Web-API ist per Standa
 Der Server prüft alle 15 Sekunden **alle** freigeschalteten Produkte, nicht nur die angehefteten
 (`server/anomalies.js`).
 
-**Erkennung.** Verglichen wird der aktuelle Stand (die letzten zwei abgeschlossenen Monate plus der laufende Monat,
-dieser nur mit dem Anteil, der schon vergangen ist) mit dem Normalwert (Median der sechs Monate davor) und dessen
-robuster Streuung (MAD). So lösen Chargen-Produktion (0, 26, 0, 13 …), kleine Mengen und die ersten Tage eines Monats
-keinen Alarm aus. Erkannt werden:
+**Was gemeldet wird.** Nur was jemand braucht und nicht (mehr) bekommt. Eine Produktion, die bei vollem Lager oder
+ohne Nachfrage gedrosselt wird, ist normal und keine Meldung; Einbrüche und volle Lager tauchen nur als Schritte auf
+dem Weg zu einer Ursache auf.
 
 | Art | Bedingung |
 |---|---|
-| Produktion gestoppt | jeder Monat vorher > 0, jetzt ≤ 5 % des Normalwerts |
-| Produktionseinbruch | ≥ 50 % unter normal und deutlich außerhalb der üblichen Schwankung |
-| Verbrauchsanstieg | ≥ 60 % über normal **und** die Produktion hält nicht mit (wachsender Verbrauch allein ist Wachstum) |
-| Engpass | Bestand leer oder reicht ≤ 2 Tage (ohne Dampf, Schmelze und andere Durchlaufprodukte) |
+| Engpass | ein genutztes Produkt ist leer oder reicht ≤ 10 Tage (≤ 2 Tage: Alarm) |
+| Mangel | Bestand bei null und die Verbraucher arbeiten weniger als halb so viel wie normal (der Bestand fällt dann nicht mehr, weil nichts mehr da ist) |
+| Durchlaufprodukte | Dampf, Schmelze und Ähnliches ohne Lager nur, wenn ihr Einbruch auf fehlendes Material zurückgeht |
 | Umweltbelastung | Verschmutzung ≥ 80 % über normal |
+
+„Genutzt“ heißt: mindestens 5 Einheiten Verbrauch im Monat. Jede Meldung nennt, wer betroffen ist (die größten
+Verbraucher des Produkts).
+
+**Normalwert.** Für die Ursachensuche wird der aktuelle Stand (die letzten zwei abgeschlossenen Monate plus der
+laufende Monat, dieser nur mit dem Anteil, der schon vergangen ist) mit dem Median der sechs Monate davor und dessen
+robuster Streuung (MAD) verglichen. So zählen Chargen-Produktion (0, 26, 0, 13 …) und die ersten Tage eines Monats
+nicht als Einbruch.
 
 **Ursachensuche.** Vom Symptom aus wird der Hersteller gesucht, der am meisten weniger liefert:
 
@@ -92,8 +98,7 @@ keinen Alarm aus. Erkannt werden:
 3. Sonst läuft die Maschine selbst seltener. Die Gründe (Strom, Arbeiter, Wartung, Rechenleistung, abgeschaltet)
    stehen nicht in den Produktdaten der Web-API, das sagt die Anzeige dann auch so.
 
-Auffälligkeiten mit derselben Ursache werden zu einer Karte zusammengefasst. Ein volles eigenes Lager, das die
-Produktion drosselt, gilt nur als Hinweis.
+Auffälligkeiten mit derselben Ursache werden zu einer Karte zusammengefasst.
 
 **Ruhige Anzeige.** Eine Auffälligkeit erscheint erst, wenn sie in drei Prüfungen in Folge gefunden wurde (rund
 45 Sekunden), und verschwindet erst nach acht Prüfungen ohne sie (rund 2 Minuten). Sofort weitergegeben wird nur,

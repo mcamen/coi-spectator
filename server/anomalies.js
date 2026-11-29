@@ -1,5 +1,7 @@
 'use strict';
 // Anomaly detection over all products, with a search for the root cause in the production network.
+// A finding is a product that somebody needs and does not get (see run); the comparison with the normal level below
+// serves to explain it.
 //
 // Detection: for every product the recent production and consumption are compared with its own normal level.
 //   current = the last two finished months and the running month, the running month weighted by how much of it
@@ -26,6 +28,9 @@ const STOP_SHARE = 0.05;
 const FULL_SHARE = 0.98;
 const MAX_DEPTH = 5;
 const CRITICAL_DAYS = 2, WARN_DAYS = 10;
+// Causes that mean a material is missing. A drop of steam or a similar product counts only with one of these;
+// otherwise the consumers simply need less of it.
+const MATERIAL_CAUSES = new Set(['input', 'blocked', 'import', 'entity']);
 
 const nf = new Intl.NumberFormat('de-DE', { maximumFractionDigits: 1 });
 const pct = (rel) => (rel > 0 ? '+' : '−') + Math.round(Math.abs(rel) * 100) + ' %';
@@ -49,6 +54,8 @@ function periodsFor(date) {
 	return {
 		elapsed,
 		runningWeight: Math.max(0, Math.min(1, elapsed / DAYS_PER_MONTH)),
+		// Running month extrapolated to a full month, only once a few days have passed.
+		runningScaleSafe: elapsed >= 5 ? DAYS_PER_MONTH / elapsed : 0,
 		refPeriod: yearMonths >= 3 ? 'thisYear' : 'lastYear',
 		refScale: yearMonths >= 3 ? 1 / yearMonths : 1 / 12,
 	};
@@ -330,51 +337,99 @@ class Analyzer {
 
 	// ---------------------------------------------------------------------------------------------- all anomalies
 
+	// What counts as a finding: somebody needs a product and does not get it, or will not get it soon.
+	// A production that drops or stops while nobody misses the product (full storage, no demand, stock enough) is
+	// normal throttling and no finding; drops and full storages only show up as steps on the way to a cause.
+	//   shortage    a used product is empty or runs out within WARN_DAYS
+	//   starvation  the stock is at zero and the consumers work much less than usual: the stock no longer falls,
+	//               because there is nothing left to take
+	//   flow        steam and other products without storage: only when their drop goes back to a missing material
+	//   pollution   clearly more pollution than usual
 	run(catalog) {
 		const found = [];
 		for (const p of catalog) {
 			const id = p.id;
-			if (!this.stats[id]) continue;
+			const s = this.stats[id];
+			if (!s) continue;
 			const name = this.name(id);
-			const virtual = this.kinds.get(id) === 'virtual';
-			const production = virtual ? null : this.productionProblem(id);
-			const demand = virtual ? null : this.demandProblem(id);
-			const short = this.runway(id);
+			if (this.kinds.get(id) === 'virtual') {
+				this.checkPollution(id, name, found);
+				continue;
+			}
+			const used = this.level(id, 'consumed');
+			const usedNow = Math.max(s.consumed[0] * this.p.runningScaleSafe, s.consumed[1]);
+			const needed = (used && used.base >= MIN_BASE) || usedNow >= MIN_BASE;
+			if (!needed) continue;
 
-			if (production) {
-				const { l } = production;
+			if (this.isPassThrough(id)) {
+				const production = this.productionProblem(id);
+				if (!production) continue;
 				const why = this.explainProduction(id, 0, new Set([id]));
-				if (why.cause.kind === 'blocked' && why.cause.id === id) {
-					// Its own storage is full: the machines stop on purpose, nothing is wrong.
-					found.push(this.anomaly(id, 'full', 'info', name + ': Lager voll, Produktion gedrosselt', l, why));
-				} else {
-					found.push(this.anomaly(id, production.kind, production.kind === 'stopped' || l.rel <= -0.7 ? 'bad' : 'warn',
-						production.kind === 'stopped' ? name + ': Produktion gestoppt' : name + ': Produktion ' + pct(l.rel),
-						l, why));
-				}
-			} else if (demand) {
-				const why = this.explainDemand(id);
-				found.push(this.anomaly(id, 'spike', short && short.level !== 'warn' ? 'bad' : 'warn', name + ': Verbrauch ' + pct(demand.l.rel) + ', Produktion hält nicht mit', demand.l, why));
-			} else if (short && (short.level === 'empty' || short.level === 'critical')) {
-				const produced = this.level(id, 'produced');
-				const why = produced && produced.base >= MIN_BASE && produced.rel < -0.2 ? this.explainProduction(id, 0, new Set([id]))
-					: { steps: [], cause: { kind: 'balance', id, notMade: !(this.stats[id].produced[1] > 0), text: (this.stats[id].produced[1] > 0 ? 'Der Verbrauch übersteigt die Produktion dauerhaft' : 'Wird verbraucht, aber nicht hergestellt') + ' (' + nf.format(short.rate) + ' pro Tag).' } };
-				found.push(this.anomaly(id, 'shortage', 'bad', name + (short.level === 'empty' ? ' ist leer' : ' reicht nur noch ' + nf.format(short.days) + ' Tage'), null, why));
+				if (!MATERIAL_CAUSES.has(why.cause.kind) || (why.cause.kind === 'blocked' && !why.cause.byProduct)) continue;
+				found.push(this.anomaly(id, 'flow', 'bad', name + ': ' + (production.kind === 'stopped' ? 'Produktion gestoppt' : 'Produktion ' + pct(production.l.rel)), production.l, why));
+				continue;
 			}
 
-			if (virtual) {
-				const l = this.level(id, 'produced');
-				if (l && l.base >= MIN_BASE && l.rel >= RISE_REL && l.z >= RISE_Z) {
-					const change = this.biggestChange(id, 'produced', 1);
-					const who = change ? this.refName(change.ref) : null;
-					found.push(this.anomaly(id, 'pollution', 'warn', name + ' ' + pct(l.rel), l, {
-						steps: who ? [{ ref: change.ref, text: who + ' stößt mehr aus' }] : [],
-						cause: { kind: 'emitter', ref: change && change.ref, text: who ? 'Größter Anstieg: ' + who + '.' : 'Mehr Ausstoß als sonst.' },
-					}));
-				}
+			const short = this.runway(id);
+			const starving = used && used.base >= MIN_BASE && s.quantity <= Math.max(1, used.base * 0.02) && used.current <= used.base * 0.5;
+			if (!short && !starving) continue;
+
+			const why = this.explainShortage(id);
+			let headline, level;
+			if (starving && !(short && short.level !== 'empty')) {
+				headline = name + ' fehlt: Verbraucher arbeiten ' + pct(used.rel);
+				level = 'bad';
+			} else if (short.level === 'empty') {
+				headline = name + ' ist leer';
+				level = 'bad';
+			} else {
+				headline = name + ' reicht nur noch ' + nf.format(short.days) + ' Tage';
+				level = short.level === 'critical' ? 'bad' : 'warn';
 			}
+			const a = this.anomaly(id, starving ? 'starvation' : 'shortage', level, headline, starving ? used : this.level(id, 'produced'), why);
+			a.affects = this.consumersOf(id);
+			found.push(a);
 		}
 		return this.group(found);
+	}
+
+	// Why is a product short? Less production first, then more demand, then the plain balance.
+	explainShortage(id) {
+		const produced = this.level(id, 'produced');
+		if (produced && produced.base >= MIN_BASE && produced.rel <= -0.25) {
+			return this.explainProduction(id, 0, new Set([id]));
+		}
+		const used = this.level(id, 'consumed');
+		if (used && used.base >= MIN_BASE && used.rel >= 0.3) return this.explainDemand(id);
+		const s = this.stats[id];
+		const notMade = !(s.produced[1] > 0) && !(produced && produced.base > 0);
+		return {
+			steps: [],
+			cause: {
+				kind: 'balance', id, notMade,
+				text: notMade ? 'Wird verbraucht, aber nicht hergestellt. Eine Produktion fehlt oder ist noch nicht gebaut.'
+					: 'Der Verbrauch ist schon länger höher als die Produktion, der Vorrat geht zu Ende.',
+			},
+		};
+	}
+
+	// Who suffers when the product is missing: the biggest consumers in the normal period.
+	consumersOf(id) {
+		const rows = [...((this.rowsRef[id] && this.rowsRef[id].consumed) || new Map()).values(), ...((this.rowsNow[id] && this.rowsNow[id].consumed) || new Map()).values()];
+		const byRef = new Map();
+		for (const r of rows) byRef.set(r.ref, (byRef.get(r.ref) || 0) + r.quantity);
+		return [...byRef.entries()].sort((a, b) => b[1] - a[1]).slice(0, 3).map(([ref]) => this.refName(ref));
+	}
+
+	checkPollution(id, name, found) {
+		const l = this.level(id, 'produced');
+		if (!(l && l.base >= MIN_BASE && l.rel >= RISE_REL && l.z >= RISE_Z)) return;
+		const change = this.biggestChange(id, 'produced', 1);
+		const who = change ? this.refName(change.ref) : null;
+		found.push(this.anomaly(id, 'pollution', 'warn', name + ' ' + pct(l.rel), l, {
+			steps: who ? [{ ref: change.ref, text: who + ' stößt mehr aus' }] : [],
+			cause: { kind: 'emitter', ref: change && change.ref, text: who ? 'Größter Anstieg: ' + who + '.' : 'Mehr Ausstoß als sonst.' },
+		}));
 	}
 
 	// The cause in a few words, for places with little room such as the stream overlay.

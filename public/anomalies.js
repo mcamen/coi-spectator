@@ -50,6 +50,7 @@ function anomalyCard(group) {
 		const row = el('div', 'arow');
 		row.append(chainView(a));
 		if (a.normal !== null) row.append(el('span', 'ametric', 'jetzt ' + fmt(a.current) + ' · normal ' + fmt(a.normal) + ' /Monat'));
+		if (a.affects && a.affects.length) row.append(el('span', 'aaffects', 'Betroffen: ' + a.affects.join(', ')));
 		list.append(row);
 	}
 	if (group.anomalies.length > 4) list.append(el('p', 'note', '… und ' + (group.anomalies.length - 4) + ' weitere'));
@@ -107,6 +108,7 @@ function renderDetailAnomaly() {
 		const head = el('div', 'ahead');
 		head.append(el('i', 'alamp'), el('span', 'alevel', ANOMALY_LEVELS[a.level]), el('span', 'atitle', a.headline));
 		card.append(head, chainView(a), el('p', 'acause', g.cause.text));
+		if (a.affects && a.affects.length) card.append(el('p', 'aaffects', 'Betroffen: ' + a.affects.join(', ')));
 		box.append(card);
 	}
 	for (const g of caused) {

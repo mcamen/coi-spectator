@@ -87,7 +87,9 @@ const total = (list) => list.reduce((sum, r) => sum + r.quantity, 0);
 
 // An incident in the last month and the running one: the coal mine delivers little, so the blast furnace and the
 // steel plant run short; independently the slag storage is full and blocks the copper smelter.
-const INCIDENT = { 'e:MineTower>Product_Coal': 0.15, 'r:Recipe_IronSmelting': 0.35, 'r:Recipe_SteelMaking': 0.4, 'r:Recipe_CopperSmelting': 0.2, 'e:Construction': 0.5 };
+const INCIDENT = { 'e:MineTower>Product_Coal': 0.15, 'r:Recipe_IronSmelting': 0.35, 'r:Recipe_SteelMaking': 0.4, 'r:Recipe_CopperSmelting': 0.2, 'e:Construction': 0.5,
+	// Not a problem: the cement storage is full and the assembly needs less, so the kiln throttles. Must not be reported.
+	'r:Recipe_CementKiln': 0.1, 'r:Recipe_ConstructionParts': 0.3 };
 const incidentOn = process.env.MOCK_INCIDENT !== '0';
 
 function rowKey(r, productId) {
@@ -109,7 +111,7 @@ function progress() {
 	return (Number(gameInfo().date.split('-')[2]) - 0.5) / 30;
 }
 const startedAt = Date.now();
-const SHORT = { Coal: 0.25, Iron: 0.15, Diesel: 0.4, MedicalSupplies: 2.5 };   // stock in months of consumption, low ones run short
+const SHORT = { Coal: 0.25, Iron: 0.15, Copper: 0.3, Diesel: 0.4, MedicalSupplies: 2.5 };   // stock in months of consumption, low ones run short
 
 function monthFactor(id, m) {
 	return growth(m) * (0.9 + ((id.length * 7 + m * 13) % 10) / 50);
