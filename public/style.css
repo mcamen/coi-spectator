@@ -225,6 +225,9 @@ dialog { border-top: 2px solid var(--brand); }
 footer { display: flex; flex-wrap: wrap; gap: 0.3em 2em; padding: 0.5em 1em; border-top: 1px solid var(--line); background: #0d0e0f;
 	font-family: var(--mono); font-size: 0.7em; letter-spacing: 0.12em; text-transform: uppercase; color: var(--muted); }
 footer b { color: var(--brand); font-weight: 400; }
+footer a { color: var(--brand); text-decoration: none; border-bottom: 1px dotted currentColor; }
+footer a:hover { border-bottom-style: solid; }
+footer .source { margin-left: auto; }
 
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; } }
 

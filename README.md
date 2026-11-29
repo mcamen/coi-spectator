@@ -1,5 +1,7 @@
 # CoI Spectator
 
+Quellcode: [github.com/mcamen/coi-spectator](https://github.com/mcamen/coi-spectator)
+
 Read-only "Second Screen" für Captain-of-Industry-Streams (ab Spiel-Update 4.3, nutzt dessen Web-API,
 siehe [docs/web-api.md](docs/web-api.md)). Zuschauer öffnen eine Webseite und sehen live:
 
@@ -79,7 +81,13 @@ node tools/screenshots.js http://127.0.0.1:8080 docs/screenshots
 
 ## Starten
 
-Benötigt Node.js ≥ 20, keine weiteren Abhängigkeiten.
+Benötigt Node.js ≥ 20, keine weiteren Abhängigkeiten. Herunterladen von GitHub:
+
+```bash
+git clone https://github.com/mcamen/coi-spectator.git
+```
+
+Dann im Ordner `coi-spectator` starten (unter Windows auch per Doppelklick auf `start.bat`):
 
 ```bash
 npm start
