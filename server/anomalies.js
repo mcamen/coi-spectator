@@ -1,3 +1,4 @@
+// Copyright (c) 2026 Marcus Camen <mcamen@mcamen.de>
 'use strict';
 // Anomaly detection over all products, with a search for the root cause in the production network.
 // A finding is a product that somebody needs and does not get (see run); the comparison with the normal level below
@@ -28,6 +29,7 @@ const STOP_SHARE = 0.05;
 const FULL_SHARE = 0.98;
 const MAX_DEPTH = 5;
 const CRITICAL_DAYS = 2, WARN_DAYS = 10;
+const COVERED_MONTHS = 3;         // an output with this much stock does not need its inputs right now
 // Causes that mean a material is missing. A drop of steam or a similar product counts only with one of these;
 // otherwise the consumers simply need less of it.
 const MATERIAL_CAUSES = new Set(['input', 'blocked', 'import', 'entity']);
@@ -295,12 +297,14 @@ class Analyzer {
 			if (seen.has(input) || this.isFull(input)) continue;
 			const short = this.runway(input);
 			const problem = this.productionProblem(input);
-			const bridged = !short && !this.isPassThrough(input) && (this.stats[input] || {}).quantity > 0;
-			const rank = short && short.level === 'empty' ? 4 : short && short.level === 'critical' ? 3 : problem && !bridged ? 2 : short ? 1 : 0;
-			if (rank > 0 && (!worst || rank > worst.rank)) worst = { input, short, problem, rank };
+			const starving = this.isStarving(input);
+			const bridged = !short && !starving && !this.isPassThrough(input) && (this.stats[input] || {}).quantity > 0;
+			const empty = starving || (short && short.level === 'empty');
+			const rank = empty ? 4 : short && short.level === 'critical' ? 3 : problem && !bridged ? 2 : short ? 1 : 0;
+			if (rank > 0 && (!worst || rank > worst.rank)) worst = { input, short, problem, rank, empty };
 		}
 		if (worst) {
-			const label = worst.short && worst.short.level === 'empty' ? 'leer'
+			const label = worst.empty ? (worst.short && worst.short.level === 'empty' ? 'leer' : 'fehlt')
 				: worst.problem ? (worst.problem.kind === 'stopped' ? 'Produktion gestoppt' : 'Produktion ' + pct(worst.problem.l.rel))
 				: 'reicht noch ' + nf.format(worst.short.days) + ' Tage';
 			const steps = [{ id: worst.input, text: this.name(worst.input) + ': ' + label }];
@@ -312,9 +316,9 @@ class Analyzer {
 				const deeper = this.explainProduction(worst.input, depth + 1, new Set([...seen, worst.input]));
 				return { steps: steps.concat(deeper.steps), cause: deeper.cause };
 			}
-			const text = worst.short && worst.short.level === 'empty' ? this.name(worst.input) + ' ist leer, ' + who + ' bekommt kein Material.'
+			const text = worst.empty ? this.name(worst.input) + ' fehlt, ' + who + ' bekommt kein Material.'
 				: this.name(worst.input) + ' wird knapp, ' + who + ' bekommt zu wenig Material.';
-			return { steps, cause: { kind: 'input', id: worst.input, empty: Boolean(worst.short && worst.short.level === 'empty'), text } };
+			return { steps, cause: { kind: 'input', id: worst.input, empty: worst.empty, text } };
 		}
 		return {
 			steps: [],
@@ -375,8 +379,9 @@ class Analyzer {
 			}
 
 			const short = this.runway(id);
-			const starving = used && used.base >= MIN_BASE && s.quantity <= Math.max(1, used.base * 0.02) && used.current <= used.base * 0.5;
+			const starving = this.isStarving(id);
 			if (!short && !starving) continue;
+			if (!this.mattersDownstream(id)) continue;
 
 			const why = this.explainShortage(id);
 			let headline, level;
@@ -395,6 +400,51 @@ class Analyzer {
 			found.push(a);
 		}
 		return this.group(found);
+	}
+
+	// Practically gone: less than half a normal month of use left, and the consumers already work less than half as
+	// much as usual. A few units left over (7 wheat for a mill that needs more per batch) count as missing.
+	isStarving(id) {
+		const s = this.stats[id];
+		const used = this.level(id, 'consumed');
+		return Boolean(s && used && used.base >= MIN_BASE && !this.isPassThrough(id)
+			&& s.quantity <= used.base * 0.5 && used.current <= used.base * 0.5);
+	}
+
+	// Does it matter that this product is missing? Only if somebody downstream needs what is made from it.
+	// Settlements, vehicles, construction and exports always need it. A recipe needs it unless everything it makes
+	// is covered (nobody uses that output, its storage is full, or there are months of it in stock) or matters to
+	// nobody further down. Wheat and flour that run out while there is bread for years are no finding.
+	mattersDownstream(id, depth = 0, seen = new Set([id])) {
+		if (depth > MAX_DEPTH) return true;
+		const consumers = new Set([
+			...((this.rowsRef[id] && this.rowsRef[id].consumed) || new Map()).keys(),
+			...((this.rowsNow[id] && this.rowsNow[id].consumed) || new Map()).keys(),
+		]);
+		if (consumers.size === 0) return true;   // no rows to judge by: rather report
+		for (const ref of consumers) {
+			if (!ref.startsWith('r:')) return true;
+			const recipe = this.recipe(ref);
+			if (recipe.out.size === 0) return true;
+			for (const out of recipe.out) {
+				if (out === id || seen.has(out) || this.isCovered(out)) continue;
+				seen.add(out);
+				if (this.mattersDownstream(out, depth + 1, seen)) return true;
+			}
+		}
+		return false;
+	}
+
+	isCovered(id) {
+		const s = this.stats[id];
+		if (!s) return false;
+		if (this.kinds.get(id) === 'virtual') return true;   // pollution is nobody's demand
+		if (this.isPassThrough(id)) return false;            // steam and the like are needed all the time
+		if (this.isFull(id)) return true;
+		const used = this.level(id, 'consumed');
+		const perMonth = Math.max(used ? used.base : 0, s.consumed[1], s.consumed[0] * this.p.runningScaleSafe);
+		if (perMonth < MIN_BASE) return true;               // nobody uses it
+		return s.quantity >= perMonth * COVERED_MONTHS;
 	}
 
 	// Why is a product short? Less production first, then more demand, then the plain balance.
@@ -444,7 +494,7 @@ class Analyzer {
 			case 'entity': return who + ' liefert weniger';
 			case 'blocked': return 'Lager voll: ' + this.name(cause.id) + (cause.byProduct ? ' (Nebenprodukt)' : '');
 			case 'machine': return cause.blockedBy ? who + ' nimmt ' + this.name(cause.blockedBy) + ' nicht ab' : who + ' läuft seltener, Material ist da';
-			case 'input': return this.name(cause.id) + (cause.empty ? ' ist leer' : ' wird knapp');
+			case 'input': return this.name(cause.id) + (cause.empty ? ' fehlt' : ' wird knapp');
 			case 'demand': return who + ' braucht mehr';
 			case 'balance': return cause.notMade ? 'Wird nicht hergestellt' : 'Verbrauch höher als Produktion';
 			case 'emitter': return who ? who + ' stößt mehr aus' : 'Mehr Ausstoß';

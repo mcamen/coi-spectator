@@ -1,3 +1,4 @@
+// Copyright (c) 2026 Marcus Camen <mcamen@mcamen.de>
 'use strict';
 // Read-only spectator proxy for the Captain of Industry web API.
 // Viewers never talk to the game: they only reach this server, which polls the game itself, caches the answers

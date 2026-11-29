@@ -1,3 +1,4 @@
+// Copyright (c) 2026 Marcus Camen <mcamen@mcamen.de>
 'use strict';
 
 const $ = (selector, root = document) => root.querySelector(selector);

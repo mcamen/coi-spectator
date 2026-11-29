@@ -1,3 +1,4 @@
+// Copyright (c) 2026 Marcus Camen <mcamen@mcamen.de>
 'use strict';
 // Anomalies with their root cause, computed by the server (server/anomalies.js) and pushed live.
 // Uses helpers from app.js and extras.js.

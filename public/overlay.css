@@ -1,3 +1,4 @@
+/* Copyright (c) 2026 Marcus Camen <mcamen@mcamen.de> */
 :root {
 	--brand: #fcca00; --text: #ececec; --muted: #9a9e9b; --good: #6fcf7f; --bad: #ee7a7a; --warn: #ff9f43;
 	--mono: ui-monospace, "Cascadia Mono", "Consolas", "SF Mono", "Menlo", monospace;

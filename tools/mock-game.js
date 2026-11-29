@@ -1,3 +1,4 @@
+// Copyright (c) 2026 Marcus Camen <mcamen@mcamen.de>
 'use strict';
 // Stand-in for the game's web API with made-up data, for working on the dashboard while the game is not running.
 //   node tools/mock-game.js            (listens on 3999)
@@ -58,6 +59,7 @@ const ENTITIES = [
 	['SettlementWaterModule', 'Wasserversorgung', null, { Water: 300 }],
 	['SettlementHouseholdGoodsModule', 'Haushaltswarenmodul', null, { HouseholdGoods: 190 }],
 	['SettlementMedicalModule', 'Klinik', null, { MedicalSupplies: 90 }],
+	['SettlementElectronicsModule', 'Unterhaltungselektronikmodul', null, { Electronics: 280 }],
 	['SettlementWasteModule', 'Abwasserentsorgung', { WasteWater: 700 }, null],
 	['Trucks', 'Fahrzeuge', null, { Diesel: 820 }],
 	['Construction', 'Baustellen', null, { ConstructionParts: 380, Steel: 760 }],

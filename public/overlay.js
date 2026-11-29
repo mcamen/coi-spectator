@@ -1,3 +1,4 @@
+// Copyright (c) 2026 Marcus Camen <mcamen@mcamen.de>
 'use strict';
 // Stream overlay: compact live values and the event ticker, for an OBS browser source. Everything comes from the
 // live event stream, so the overlay sends no further requests besides the icons.

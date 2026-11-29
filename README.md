@@ -78,12 +78,15 @@ dem Weg zu einer Ursache auf.
 | Art | Bedingung |
 |---|---|
 | Engpass | ein genutztes Produkt ist leer oder reicht ≤ 10 Tage (≤ 2 Tage: Alarm) |
-| Mangel | Bestand bei null und die Verbraucher arbeiten weniger als halb so viel wie normal (der Bestand fällt dann nicht mehr, weil nichts mehr da ist) |
+| Mangel | praktisch nichts mehr da (weniger als ein halber Monatsverbrauch) und die Verbraucher arbeiten weniger als halb so viel wie normal; der Bestand fällt dann nicht mehr, weil nichts mehr zu holen ist |
 | Durchlaufprodukte | Dampf, Schmelze und Ähnliches ohne Lager nur, wenn ihr Einbruch auf fehlendes Material zurückgeht |
 | Umweltbelastung | Verschmutzung ≥ 80 % über normal |
 
-„Genutzt“ heißt: mindestens 5 Einheiten Verbrauch im Monat. Jede Meldung nennt, wer betroffen ist (die größten
-Verbraucher des Produkts).
+„Genutzt“ heißt: mindestens 5 Einheiten Verbrauch im Monat, und das Fehlen muss weiter unten jemandem schaden.
+Siedlungen, Fahrzeuge, Baustellen und Export brauchen immer. Eine Maschine braucht ihr Material nur, wenn ihr
+Erzeugnis selbst gebraucht wird und nicht reichlich da ist (mindestens drei Monatsverbräuche, volles Lager oder ohne
+Abnehmer); das wird bis zum Ende der Kette verfolgt. Beispiel: Weizen und Mehl gehen aus, aber Brot liegt für Jahre
+auf Lager, also keine Meldung. Jede Meldung nennt, wer betroffen ist (die größten Verbraucher des Produkts).
 
 **Normalwert.** Für die Ursachensuche wird der aktuelle Stand (die letzten zwei abgeschlossenen Monate plus der
 laufende Monat, dieser nur mit dem Anteil, der schon vergangen ist) mit dem Median der sechs Monate davor und dessen

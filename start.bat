@@ -1,4 +1,5 @@
 @echo off
+rem Copyright (c) 2026 Marcus Camen <mcamen@mcamen.de>
 setlocal
 title CoI Spectator Server
 cd /d "%~dp0"

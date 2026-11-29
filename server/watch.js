@@ -1,3 +1,4 @@
+// Copyright (c) 2026 Marcus Camen <mcamen@mcamen.de>
 'use strict';
 // Turns successive snapshots of the game into events for the ticker: a product runs short, a storage is full, a product gets unlocked, a production milestone is reached, the year changes, the game pauses.
 // The first snapshot of a session is only the baseline, so starting the dashboard does not flood the ticker.

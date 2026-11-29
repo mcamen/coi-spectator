@@ -1,3 +1,4 @@
+// Copyright (c) 2026 Marcus Camen <mcamen@mcamen.de>
 'use strict';
 // Builds the production network from /api/v1/products/sources of all products: which recipe turns which products
 // into which. The game names a recipe only by its products or by a label, so the inputs and outputs of a recipe are

@@ -1,3 +1,4 @@
+// Copyright (c) 2026 Marcus Camen <mcamen@mcamen.de>
 'use strict';
 // Features on top of app.js, which this file uses (state, catalog, allStats, names, openId, el, fmt, getJson, …):
 // missing-data banner, event log, settlement supply, pollution, supply chain, milestones and timelapse.

@@ -1,3 +1,4 @@
+// Copyright (c) 2026 Marcus Camen <mcamen@mcamen.de>
 'use strict';
 // Saves one screenshot per in-game month, so viewers can watch the island grow. The picture is whatever the game
 // camera shows at that moment, the game has no fixed view to capture.
