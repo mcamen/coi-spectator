@@ -18,7 +18,11 @@ const cfg = {
 	port: Number(process.env.PORT || 8080),
 	host: process.env.HOST || '0.0.0.0',
 	pollMs: Number(process.env.POLL_MS || 2000),
-	title: process.env.TITLE || 'Mesonix',
+	// Branding, neutral unless set: name next to the logo, Twitch channel for the links, own logo file, brand color.
+	title: process.env.TITLE || 'CoI Spectator',
+	twitchChannel: /^[A-Za-z0-9_]{3,25}$/.test(process.env.TWITCH_CHANNEL || '') ? process.env.TWITCH_CHANNEL : '',
+	logo: process.env.LOGO || '',
+	brandColor: /^#[0-9a-fA-F]{6}$/.test(process.env.BRAND_COLOR || '') ? process.env.BRAND_COLOR : '',
 	screenshot: (process.env.SCREENSHOT || 'on') !== 'off',
 	screenshotSize: process.env.SCREENSHOT_SIZE || '960x540',
 	trustProxy: process.env.TRUST_PROXY === '1',
@@ -515,6 +519,22 @@ async function sendIcon(id, res) {
 	res.end(icon.buf);
 }
 
+// The logo from LOGO (a png, svg, jpg or webp file, relative to the project folder or absolute), else the neutral one.
+const LOGO_TYPES = { '.png': 'image/png', '.svg': 'image/svg+xml', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp' };
+const logoFile = (() => {
+	const fallback = path.join(publicDir, 'assets', 'logo.svg');
+	if (!cfg.logo) return fallback;
+	const file = path.resolve(path.join(__dirname, '..'), cfg.logo);
+	if (LOGO_TYPES[path.extname(file).toLowerCase()] && fs.existsSync(file)) return file;
+	console.warn('[logo] ' + cfg.logo + ' ist keine Bilddatei (png, svg, jpg, webp) oder fehlt, nehme das Standardlogo.');
+	return fallback;
+})();
+
+function sendLogo(res) {
+	res.writeHead(200, { 'Content-Type': LOGO_TYPES[path.extname(logoFile).toLowerCase()], 'Cache-Control': 'public, max-age=3600' });
+	fs.createReadStream(logoFile).pipe(res);
+}
+
 async function handleApi(url, req, res) {
 	const q = url.searchParams;
 	const route = url.pathname;
@@ -536,6 +556,9 @@ async function handleApi(url, req, res) {
 		req.on('close', () => streams.delete(res));
 		return;
 	}
+	if (route === '/api/logo') {
+		return sendLogo(res);
+	}
 	if (route.startsWith('/api/icons/')) {
 		requireRoute('icons');
 		return sendIcon(route.slice('/api/icons/'.length), res);
@@ -553,7 +576,10 @@ async function handleApi(url, req, res) {
 
 	switch (route) {
 		case '/api/config':
-			return sendJson(res, 200, { title: cfg.title, screenshot: cfg.screenshot, timelapse: cfg.timelapse, pollMs: cfg.pollMs });
+			return sendJson(res, 200, {
+				title: cfg.title, twitch: cfg.twitchChannel, brandColor: cfg.brandColor,
+				screenshot: cfg.screenshot, timelapse: cfg.timelapse, pollMs: cfg.pollMs,
+			});
 		case '/api/state':
 			return sendJson(res, 200, state);
 		case '/api/log':

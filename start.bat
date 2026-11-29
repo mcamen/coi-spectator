@@ -12,23 +12,24 @@ if errorlevel 1 (
 )
 
 rem ---------------------------------------------------------------------------
-rem Einstellungen
+rem Einstellungen. Eigene Werte gehoeren in start.local.bat (Vorlage:
+rem start.local.bat.example), die wird nicht ins Repository uebernommen.
 rem ---------------------------------------------------------------------------
 set PORT=8080
 rem Tailscale Funnel: on = oeffentlich im Internet, serve = nur im eigenen Tailnet,
 rem off = nur lokal. Der Funnel gehoert zum Server-Prozess und endet immer mit ihm:
 rem bei Strg+C, beim Schliessen des Fensters, bei einem Absturz und beim Neustart.
-set FUNNEL=on
+rem Standard ist off: oeffentlich wird das Dashboard nur, wenn man es bewusst einschaltet.
+set FUNNEL=off
 rem Oeffentlicher HTTPS-Port des Funnels (443, 8443 oder 10000).
 set FUNNEL_HTTPS=443
 
-rem Optionale Einstellungen (Beispiele, ohne "rem" aktivieren):
-rem set TITLE=Mein Let's Play
-rem set SCREENSHOT=off
 
 rem Fuer Tailscale Funnel / Tunnel (siehe docs\tailscale.md):
 set HOST=127.0.0.1
 set TRUST_PROXY=1
+
+if exist "%~dp0start.local.bat" call "%~dp0start.local.bat"
 
 echo Starte Spectator-Dashboard auf http://localhost:%PORT%/
 echo Zum Beenden Strg+C druecken oder dieses Fenster schliessen.

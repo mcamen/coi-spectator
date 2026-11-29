@@ -1,6 +1,9 @@
 # CoI Spectator
 
-Quellcode: [github.com/mcamen/coi-spectator](https://github.com/mcamen/coi-spectator)
+Quellcode: [github.com/mcamen/coi-spectator](https://github.com/mcamen/coi-spectator) · Lizenz: [MIT](LICENSE)
+
+> Inoffizielles Fan-Projekt, nicht verbunden mit MaFi Games. „Captain of Industry“ ist eine Marke von MaFi Games.
+> Produktnamen, Icons und Spielbilder in Dashboard und Screenshots stammen aus dem Spiel und gehören MaFi Games.
 
 Read-only "Second Screen" für Captain-of-Industry-Streams (ab Spiel-Update 4.3, nutzt dessen Web-API,
 siehe [docs/web-api.md](docs/web-api.md)). Zuschauer öffnen eine Webseite und sehen live:
@@ -31,8 +34,9 @@ Liefert eine künftige Spielversion einzelne Daten nicht mehr (offiziell unterst
 Screenshots), zeigt das Dashboard einen Hinweis und alles andere weiter. Welche Routen das Spiel hat, liest der
 Server aus `/routes`.
 
-Optik: Leitstand-Look (Instrumententafeln, Monospace-Anzeigen, Signallampen) in Gelb/Schwarz mit Logo des Twitch-Kanals [mesonix](https://www.twitch.tv/mesonix) (`public/assets/mesonix-logo.png`,
-Farben `--brand` in `public/style.css`). Für einen anderen Kanal Logo und Farben dort austauschen.
+Optik: Leitstand-Look (Instrumententafeln, Monospace-Anzeigen, Signallampen) in Gelb/Schwarz. Name, Logo,
+Twitch-Kanal und Akzentfarbe sind einstellbar (`TITLE`, `LOGO`, `TWITCH_CHANNEL`, `BRAND_COLOR`); ohne Angaben ist das
+Dashboard neutral. Die Screenshots zeigen die Einstellungen des Kanals [mesonix](https://www.twitch.tv/mesonix).
 
 Tipp: Der Streamer steuert über das **Anheften im Spiel**, was zuerst angezeigt wird.
 
@@ -95,18 +99,25 @@ npm start
 
 Dann `http://localhost:8080/`. Das Spiel muss laufen, die Web-API ist per Standard auf Port 3073 erreichbar.
 
+**Eigene Einstellungen** gehören unter Windows in `start.local.bat`: die Vorlage `start.local.bat.example` kopieren und
+anpassen. `start.bat` liest sie beim Start ein, sie steht in `.gitignore` und landet nie im Repository. Ohne sie läuft
+das Dashboard nur lokal und neutral, ohne Twitch-Link und ohne Tailscale Funnel.
+
 | Variable | Standard | Bedeutung |
 |---|---|---|
 | `GAME_URL` | `http://127.0.0.1:3073` | Adresse der Spiel-API |
 | `PORT` / `HOST` | `8080` / `0.0.0.0` | Wo das Dashboard lauscht |
 | `POLL_MS` | `2000` | Abfrageintervall des Spiels |
-| `TITLE` | `Mesonix` | Name neben dem Logo und im Tab-Titel |
+| `TITLE` | `CoI Spectator` | Name neben dem Logo und im Tab-Titel |
+| `TWITCH_CHANNEL` | – | Twitch-Kanal; dann führen Logo und ein Button „Auf Twitch ansehen“ dorthin |
+| `LOGO` | neutrales Zahnrad | eigenes Logo (png, svg, jpg, webp), Pfad relativ zum Projektordner |
+| `BRAND_COLOR` | `#fcca00` | Akzentfarbe von Dashboard und Overlay |
 | `SCREENSHOT` | `on` | `off` blendet das Live-Bild aus |
 | `SCREENSHOT_SIZE` | `960x540` | Größe der Screenshots (rund 200 KB pro Bild) |
 | `TRUST_PROXY` | – | `1`: Client-IP aus `CF-Connecting-IP`/`X-Forwarded-For` (hinter Tunnel/Proxy) |
 | `RATE_PER_MINUTE` | `120` | Anfragen pro Client und Minute (Icons zählen nicht, Anfragen vom eigenen Rechner auch nicht) |
 | `MAX_STREAMS` | `500` | Max. gleichzeitige Live-Verbindungen |
-| `FUNNEL` | `off` | `on`: Tailscale Funnel (öffentlich), `serve`: nur im eigenen Tailnet. Läuft als Kindprozess und endet immer mit dem Server. `start.bat` setzt `on`. |
+| `FUNNEL` | `off` | `on`: Tailscale Funnel (öffentlich), `serve`: nur im eigenen Tailnet. Läuft als Kindprozess und endet immer mit dem Server. Öffentlich wird nur, wer es bewusst einschaltet. |
 | `FUNNEL_HTTPS` | `443` | Öffentlicher Port des Funnels (443, 8443 oder 10000) |
 | `TIMELAPSE` | `on` | `off` schaltet den Zeitraffer ab (braucht `SCREENSHOT=on`) |
 | `TIMELAPSE_SIZE` | `640x360` | Bildgröße im Zeitraffer (rund 70 KB pro Bild) |
@@ -221,3 +232,9 @@ zwei Zeilen und verlieren notfalls ihre Mitte; eine Auffälligkeit, die nicht ga
   enthält einen Störfall (Kohlemine liefert kaum, Schlackenlager voll) für die Ursachensuche, `MOCK_INCIDENT=0`
   schaltet ihn ab.
 - `docs/` – Erkenntnisse zum Web-API, Rohdaten in `docs/raw/`
+- `start.bat`, `start.local.bat.example` – Start unter Windows und Vorlage für eigene Einstellungen
+
+## Lizenz
+
+[MIT](LICENSE) © 2026 Marcus Camen. Nicht verbunden mit MaFi Games; „Captain of Industry“, Produktnamen, Icons und
+Spielbilder gehören MaFi Games.

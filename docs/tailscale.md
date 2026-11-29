@@ -62,7 +62,7 @@ $env:TRUST_PROXY = "1"
 npm start
 ```
 
-Mit `start.bat`: Entferne in der Datei das `rem` vor `set TRUST_PROXY=1` und ergänze `set HOST=127.0.0.1`.
+Mit `start.bat` sind `HOST=127.0.0.1` und `TRUST_PROXY=1` schon gesetzt.
 
 Erklärung:
 - `TRUST_PROXY=1` liest die Zuschauer-IP aus `X-Forwarded-For`. Nur damit gilt das Limit von 120 Anfragen pro
@@ -75,8 +75,10 @@ Lokal testen: <http://localhost:8080/>
 
 ## Kurzweg: `start.bat`
 
-`start.bat` erledigt die Schritte 4, 5 und 7 selbst: Es startet den Server mit `HOST=127.0.0.1`, `TRUST_PROXY=1`
-und `FUNNEL=on`. Der Server startet den Funnel dann selbst und zeigt die öffentliche Adresse im Fenster an.
+`start.bat` erledigt die Schritte 4, 5 und 7 selbst, sobald der Funnel eingeschaltet ist. Dazu in `start.local.bat`
+(Vorlage `start.local.bat.example`) `set FUNNEL=on` eintragen; im Repository ist er aus, damit niemand sein Dashboard
+versehentlich veröffentlicht. `start.bat` startet den Server dann mit `HOST=127.0.0.1`, `TRUST_PROXY=1` und
+`FUNNEL=on`, der Server startet den Funnel selbst und zeigt die öffentliche Adresse im Fenster an.
 
 **Der Funnel endet immer zusammen mit dem Server.** Er läuft als Kindprozess des Servers im Vordergrund-Modus von
 Tailscale; Tailscale speichert dabei nichts dauerhaft. Das gilt bei:
@@ -88,11 +90,11 @@ Tailscale; Tailscale speichert dabei nichts dauerhaft. Das gilt bei:
 Zusätzlich räumt der Server beim Start und `start.bat` nach dem Beenden eine eventuell dauerhaft gespeicherte
 Freigabe auf diesem Port ab (Überbleibsel von `tailscale funnel --bg`).
 
-Einstellungen in `start.bat`:
+Einstellungen in `start.local.bat`:
 
-- `set FUNNEL=on` – öffentlich im Internet (Standard)
+- `set FUNNEL=on` – öffentlich im Internet
 - `set FUNNEL=serve` – nur für Geräte im eigenen Tailnet, gut zum Testen
-- `set FUNNEL=off` – nur lokal, Tailscale wird nicht angefasst
+- `set FUNNEL=off` – nur lokal, Tailscale wird nicht angefasst (Standard)
 - `set FUNNEL_HTTPS=443` – öffentlicher Port (443, 8443 oder 10000)
 
 Wer den Funnel wie in Schritt 5 von Hand mit `--bg` startet, muss ihn auch von Hand wieder ausschalten: Diese

@@ -279,3 +279,8 @@ function connect() {
 	};
 }
 connect();
+
+// The brand color, if the streamer set one.
+fetch('/api/config').then((r) => r.json()).then((cfg) => {
+	if (cfg.brandColor) document.documentElement.style.setProperty('--brand', cfg.brandColor);
+}).catch(() => { /* default color */ });

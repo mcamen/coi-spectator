@@ -913,6 +913,18 @@ function drawChart(canvas, labels, series) {
 		const cfg = await getJson('/api/config');
 		document.title = cfg.title + ' · Captain of Industry Spectator';
 		$('#title').textContent = cfg.title;
+		// With a Twitch channel the logo and a button lead to the stream, without one the logo leads to the start.
+		if (cfg.twitch) {
+			const url = 'https://www.twitch.tv/' + encodeURIComponent(cfg.twitch);
+			for (const link of [$('#brandLink'), $('#twitchLink')]) {
+				link.href = url;
+				link.target = '_blank';
+				link.rel = 'noopener';
+			}
+			$('#brandLink').title = cfg.title + ' auf Twitch';
+			$('#twitchLink').hidden = false;
+		}
+		if (cfg.brandColor) document.documentElement.style.setProperty('--brand', cfg.brandColor);
 		shotEnabled = cfg.screenshot;
 		$('#liveTab').hidden = !cfg.screenshot;
 		$('#timelapseTab').hidden = !cfg.timelapse;

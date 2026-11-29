@@ -1,0 +1,19 @@
+@echo off
+rem Copyright (c) 2026 Marcus Camen <mcamen@mcamen.de>
+rem Eigene Einstellungen fuer start.bat. Diese Datei nach start.local.bat kopieren und anpassen.
+rem start.local.bat steht in .gitignore und landet nicht im Repository.
+
+rem Name neben dem Logo und im Browser-Tab.
+set TITLE=Mein Let's Play
+rem Twitch-Kanal: Logo und Button "Auf Twitch ansehen" fuehren dorthin. Leer lassen = kein Twitch-Link.
+set TWITCH_CHANNEL=
+rem Eigenes Logo (png, svg, jpg oder webp), relativ zum Projektordner.
+rem set LOGO=meinlogo.png
+rem Eigene Akzentfarbe statt Gelb.
+rem set BRAND_COLOR=#fcca00
+
+rem Oeffentlich ueber Tailscale Funnel (siehe docs\tailscale.md): on, serve oder off.
+rem set FUNNEL=on
+
+rem Live-Bild abschalten.
+rem set SCREENSHOT=off

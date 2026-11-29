@@ -1,7 +1,8 @@
 # Captain of Industry Web-API (Update 4.3)
 
 Untersucht gegen das laufende Spiel (Game 4.3, deutsche Produktnamen) auf `http://127.0.0.1:3073/`.
-Rohdaten: `docs/raw/` (`routes.txt`, `commands.txt`, `demo-dashboard.html`).
+Rohdaten: `docs/raw/` (`routes.txt`, `commands.txt`). Die Beispielseite des Spiels liegt nicht im Repository, sie
+ist bei laufendem Spiel unter `http://127.0.0.1:3073/demo-dashboard` erreichbar.
 
 ## Grundlagen
 
@@ -75,6 +76,6 @@ Rohdaten: `docs/raw/` (`routes.txt`, `commands.txt`, `demo-dashboard.html`).
 - Icons einmal pro Session laden und mit `?v=<sessionId>` cachen.
 - Wertebereiche: im frühen Spielstand sind alle angehefteten Produkte 0; Logik muss leere `rows` und 0-Summen
   vertragen.
-- Spielzeit-Arithmetik (Tage/Monate/Jahre, `start` + Index -> Datum) siehe `docs/raw/demo-dashboard.html`
+- Spielzeit-Arithmetik (Tage/Monate/Jahre, `start` + Index -> Datum) siehe die Beispielseite des Spiels (`/demo-dashboard`, Quelltext im Browser)
   (`addPeriods`, `formatPeriod`).
 - Der Screenshot wird auf dem Haupt-Thread gerendert (Stage `Main`) und ist teuer; sparsam abfragen.

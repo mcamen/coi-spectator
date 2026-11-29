@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+	<!-- Copyright (c) 2026 Marcus Camen <mcamen@mcamen.de> -->
+	<!-- Neutral default logo: a gear in a round badge. Set LOGO to use your own. -->
+	<circle cx="32" cy="32" r="30" fill="#fcca00"/>
+	<circle cx="32" cy="32" r="27" fill="none" stroke="#000" stroke-width="2.5"/>
+	<g fill="#000" transform="translate(32 32)">
+		<rect x="-3.5" y="-19" width="7" height="8" rx="1"/>
+		<rect x="-3.5" y="-19" width="7" height="8" rx="1" transform="rotate(45)"/>
+		<rect x="-3.5" y="-19" width="7" height="8" rx="1" transform="rotate(90)"/>
+		<rect x="-3.5" y="-19" width="7" height="8" rx="1" transform="rotate(135)"/>
+		<rect x="-3.5" y="-19" width="7" height="8" rx="1" transform="rotate(180)"/>
+		<rect x="-3.5" y="-19" width="7" height="8" rx="1" transform="rotate(225)"/>
+		<rect x="-3.5" y="-19" width="7" height="8" rx="1" transform="rotate(270)"/>
+		<rect x="-3.5" y="-19" width="7" height="8" rx="1" transform="rotate(315)"/>
+		<circle r="13"/>
+	</g>
+	<circle cx="32" cy="32" r="5.5" fill="#fcca00"/>
+</svg>
