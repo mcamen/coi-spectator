@@ -304,7 +304,11 @@ class Analyzer {
 				: worst.problem ? (worst.problem.kind === 'stopped' ? 'Produktion gestoppt' : 'Produktion ' + pct(worst.problem.l.rel))
 				: 'reicht noch ' + nf.format(worst.short.days) + ' Tage';
 			const steps = [{ id: worst.input, text: this.name(worst.input) + ': ' + label }];
-			if (worst.problem && depth < MAX_DEPTH) {
+			// A short input whose own production fell is traced on, even below the threshold of a production drop,
+			// so one cause does not end up on two cards.
+			const inputMade = this.level(worst.input, 'produced');
+			const madeLess = inputMade && inputMade.base >= MIN_BASE && inputMade.rel <= -0.25;
+			if ((worst.problem || madeLess) && depth < MAX_DEPTH) {
 				const deeper = this.explainProduction(worst.input, depth + 1, new Set([...seen, worst.input]));
 				return { steps: steps.concat(deeper.steps), cause: deeper.cause };
 			}
